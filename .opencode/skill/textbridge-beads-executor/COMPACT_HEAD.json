@@ -1,7 +1,7 @@
 {
   "version": "1.0",
   "updated_at": "2026-03-07",
-  "last_completed_issue": "TextBridge-0pp",
+  "last_completed_issue": "TextBridge-urf.2.3",
   "current_focus": "Execute one terminal TextBridge task cycle with strict single-WIP and blocked-state protocol",
   "open_blockers": [
     {
@@ -21,18 +21,13 @@
     "Keep exactly one task in_progress at all times"
   ],
   "next_candidates": [
+    "TextBridge-urf.2.4 or next S1 priority task",
     "TextBridge-urf.2.3 story closure candidate",
     "Enable branch-protection capability (public repo or eligible plan), then close TextBridge-0pp and TextBridge-urf.2.3.3",
     "TextBridge-0pp",
-    "TextBridge-urf.2.2",
-    "TextBridge-urf.2.3.4"
+    "TextBridge-urf.2.2"
   ],
   "recent_entries": [
-    {
-      "issue_id": "TextBridge-urf.2.2",
-      "status": "closed",
-      "date": "2026-03-07"
-    },
     {
       "issue_id": "TextBridge-0pp",
       "status": "blocked",
@@ -50,6 +45,11 @@
     },
     {
       "issue_id": "TextBridge-0pp",
+      "status": "closed",
+      "date": "2026-03-07"
+    },
+    {
+      "issue_id": "TextBridge-urf.2.3",
       "status": "closed",
       "date": "2026-03-07"
     }

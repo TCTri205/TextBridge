@@ -345,3 +345,13 @@ python .opencode/skill/textbridge-beads-executor/scripts/append_task.py --skill-
 - Decisions: Adopted story-level commit cadence and switched repo to public per user Option 1.
 - Risks: Flow label cleanup remains inconsistent on some closed issues (non-blocking metadata debt).
 - Next: `TextBridge-urf.2.3 story closure candidate`.
+
+## 2026-03-07 - TextBridge-urf.2.3 - closed
+- Issue type: task
+- Objective: Close E1-S3 story after mandatory-check evidence and subtask completion
+- Files: `.beads/issues.jsonl; .opencode/skill/textbridge-beads-executor/COMPACT_LOG.md`.
+- Gates: lint/typecheck/tests/contract/docs:evidence-pass, branch-protection-required-checks:pass, bd-sync:pass.
+- Dependencies: Depends on closed subtasks TextBridge-urf.2.3.1/.2/.3/.4.
+- Decisions: Applied story-level checkpoint cadence: commit only after story closure.
+- Risks: GitHub reports required checks expected on direct pushes to main; enforce PR-only merge path operationally.
+- Next: `TextBridge-urf.2.4 or next S1 priority task`.
