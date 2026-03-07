@@ -36,7 +36,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install typecheck dependencies
-        run: python -m pip install --upgrade pip mypy
+        run: python -m pip install --upgrade pip mypy referencing jsonschema
 
       - name: Run type checks
         run: mypy scripts tests
