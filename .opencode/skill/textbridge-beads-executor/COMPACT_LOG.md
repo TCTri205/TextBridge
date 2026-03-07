@@ -325,3 +325,23 @@ python .opencode/skill/textbridge-beads-executor/scripts/append_task.py --skill-
 - Decisions: Kept issue open with flow=blocked and added fresh blocker evidence comment.
 - Risks: E1-S3 story closure delayed; mandatory-check policy evidence still missing.
 - Next: `TextBridge-0pp`.
+
+## 2026-03-07 - TextBridge-0pp - blocked
+- Issue type: task
+- Objective: Restored git repository and remote linkage; branch-protection evidence still blocked by private-repo plan capability
+- Files: `.opencode/skill/textbridge-beads-executor/SKILL.md; AGENTS.md; .beads/issues.jsonl`.
+- Gates: git-init:pass, remote-link:pass, first-push:pass, branch-protection-api:blocked(403), bd-sync:pass.
+- Dependencies: Blocks TextBridge-urf.2.3.3 until branch-protection/ruleset evidence is accessible.
+- Decisions: Enforced story-level commit cadence in skill; kept blocked state explicit for infra capability gap.
+- Risks: E1-S3 verification remains deferred unless repo visibility/plan allows branch-protection evidence retrieval.
+- Next: `Enable branch-protection capability (public repo or eligible plan), then close TextBridge-0pp and TextBridge-urf.2.3.3`.
+
+## 2026-03-07 - TextBridge-0pp - closed
+- Issue type: task
+- Objective: Restored git+remote context and enabled verifiable branch-protection mandatory checks
+- Files: `AGENTS.md; .opencode/skill/textbridge-beads-executor/SKILL.md; .beads/issues.jsonl`.
+- Gates: repo-visibility:pass, branch-protection-api:pass, required-check-contexts:pass, bd-sync:pass.
+- Dependencies: Unblocked TextBridge-urf.2.3.3 evidence path.
+- Decisions: Adopted story-level commit cadence and switched repo to public per user Option 1.
+- Risks: Flow label cleanup remains inconsistent on some closed issues (non-blocking metadata debt).
+- Next: `TextBridge-urf.2.3 story closure candidate`.
