@@ -22,6 +22,7 @@ gh pr create --title "<title>" --body-file .github/PULL_REQUEST_TEMPLATE.md
 
 - Do not push directly to `main`; use feature branches + PR.
 - Keep one PR scoped to one story/module checkpoint.
+- If branch protection is enabled for `main`, direct pushes to `main` are policy violations.
 
 ## Landing the Plane (Session Completion)
 

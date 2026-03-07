@@ -5,6 +5,7 @@
 
 ## Beads Linkage
 - Story: 
+- Story checkpoint ID (`E*-S*`):
 - Subtasks closed:
 - Remaining follow-ups (if any):
 
@@ -20,6 +21,7 @@
 ## Evidence
 - Branch protection reference:
 - Gate outputs/artifacts:
+- Proof links (issue/PR/check run):
 
 ## Risks and Rollback
 - Residual risk:

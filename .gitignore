@@ -5,6 +5,7 @@ __pycache__/
 # Tool caches
 .mypy_cache/
 .ruff_cache/
+.opencode/
 
 # OS/editor noise
 .DS_Store
