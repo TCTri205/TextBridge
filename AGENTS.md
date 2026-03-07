@@ -12,6 +12,17 @@ bd close <id>         # Complete work
 bd sync               # Sync with git
 ```
 
+## Git Flow (PR-only)
+
+```bash
+git checkout -b <type>/<story-or-module>
+git push -u origin <type>/<story-or-module>
+gh pr create --title "<title>" --body-file .github/PULL_REQUEST_TEMPLATE.md
+```
+
+- Do not push directly to `main`; use feature branches + PR.
+- Keep one PR scoped to one story/module checkpoint.
+
 ## Landing the Plane (Session Completion)
 
 **When ending a work session**, complete all applicable steps below.
