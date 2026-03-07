@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://textbridge.local/schemas/document-history.v2.schema.json",
+  "title": "DocumentHistoryV2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["documentId", "snapshots", "jobs"],
+  "properties": {
+    "documentId": { "type": "string" },
+    "snapshots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["snapshotId", "status", "version", "createdAt"],
+        "properties": {
+          "snapshotId": { "type": "string" },
+          "status": { "$ref": "common.v2.schema.json#/$defs/SnapshotStatusV2" },
+          "version": { "type": "integer", "minimum": 1 },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      }
+    },
+    "jobs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId", "status", "createdAt"],
+        "properties": {
+          "jobId": { "type": "string" },
+          "status": { "$ref": "common.v2.schema.json#/$defs/RenderJobStatusV2" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "completedAt": { "type": ["string", "null"], "format": "date-time" }
+        }
+      }
+    }
+  }
+}

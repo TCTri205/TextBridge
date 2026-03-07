@@ -1,0 +1,7 @@
+{
+  "snapshotId": "snap_001",
+  "renderMode": "INPAINT_TELEA",
+  "qualityMode": "FAST",
+  "domainProfile": "UI",
+  "webhookUrl": "https://example.com/webhook"
+}

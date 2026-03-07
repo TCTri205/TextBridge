@@ -1,0 +1,732 @@
+openapi: 3.1.0
+info:
+  title: TextBridge API
+  version: 2.1.0
+  description: |
+    Full public API contract for TextBridge MVP V2.1.
+    Public boundary is /v2 only. Provider payloads and runtime internals are out of scope.
+servers:
+  - url: https://api.textbridge.example.com
+    description: Production
+  - url: https://staging-api.textbridge.example.com
+    description: Staging
+tags:
+  - name: Upload
+  - name: Documents
+  - name: Layout
+  - name: Blocks
+  - name: Render
+  - name: Jobs
+security:
+  - bearerAuth: []
+paths:
+  /v2/documents/upload-urls:
+    post:
+      tags: [Upload]
+      summary: Create presigned upload URL
+      operationId: createUploadUrlV2
+      parameters:
+        - $ref: '#/components/parameters/XWorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadUrlRequestV2'
+      responses:
+        '200':
+          description: Upload URL created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadUrlResponseEnvelopeV2'
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+  /v2/documents/parse:
+    post:
+      tags: [Documents]
+      summary: Parse uploaded document
+      operationId: parseDocumentV2
+      parameters:
+        - $ref: '#/components/parameters/XWorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParseDocumentRequestV2'
+      responses:
+        '202':
+          description: Parse accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParseDocumentResponseEnvelopeV2'
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+  /v2/documents:
+    get:
+      tags: [Documents]
+      summary: List documents in workspace
+      operationId: listDocumentsV2
+      parameters:
+        - $ref: '#/components/parameters/XWorkspaceId'
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 20 }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/DocumentStatusV2' }
+      responses:
+        '200':
+          description: Document list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentListResponseEnvelopeV2'
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+  /v2/documents/{documentId}/history:
+    get:
+      tags: [Documents]
+      summary: Get snapshot and job history
+      operationId: getDocumentHistoryV2
+      parameters:
+        - $ref: '#/components/parameters/XWorkspaceId'
+        - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200':
+          description: History payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentHistoryResponseEnvelopeV2'
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+  /v2/documents/{documentId}/layout:
+    get:
+      tags: [Layout]
+      summary: Get current editable layout snapshot
+      operationId: getLayoutV2
+      parameters:
+        - $ref: '#/components/parameters/XWorkspaceId'
+        - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200':
+          description: Current layout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LayoutDocumentResponseEnvelopeV2'
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+    patch:
+      tags: [Layout]
+      summary: Persist markdown patch with conflict safety
+      operationId: patchLayoutV2
+      parameters:
+        - $ref: '#/components/parameters/XWorkspaceId'
+        - $ref: '#/components/parameters/DocumentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchLayoutRequestV2'
+      responses:
+        '200':
+          description: Patched snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LayoutDocumentResponseEnvelopeV2'
+        '400': { $ref: '#/components/responses/MappingFailedError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '409':
+          description: Snapshot conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseV2'
+              examples:
+                snapshotConflict:
+                  value:
+                    error:
+                      code: ERROR_SNAPSHOT_CONFLICT
+                      message: Client snapshot is stale
+                      details:
+                        expectedSnapshotId: snap_010
+                        providedBaseSnapshotId: snap_009
+                        latestSnapshotId: snap_010
+  /v2/documents/{documentId}/blocks:
+    get:
+      tags: [Blocks]
+      summary: Get canonical block list
+      operationId: getBlocksV2
+      parameters:
+        - $ref: '#/components/parameters/XWorkspaceId'
+        - $ref: '#/components/parameters/DocumentId'
+        - name: pageStart
+          in: query
+          schema: { type: integer, minimum: 0 }
+        - name: pageEnd
+          in: query
+          schema: { type: integer, minimum: 0 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500 }
+      responses:
+        '200':
+          description: Blocks payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlocksResponseEnvelopeV2'
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+  /v2/render:
+    post:
+      tags: [Render]
+      summary: Create render job
+      operationId: createRenderJobV2
+      parameters:
+        - $ref: '#/components/parameters/XWorkspaceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenderRequestV2'
+      responses:
+        '202':
+          description: Render job accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderJobResponseEnvelopeV2'
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '409':
+          description: Idempotency or active-job conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseV2'
+              examples:
+                activeRender:
+                  value:
+                    error:
+                      code: ERROR_RENDER_ALREADY_IN_PROGRESS
+                      message: An active render job already exists for this document
+                      details:
+                        documentId: doc_001
+                        activeJobId: job_123
+                        activeJobStatus: RUNNING
+                idempotencyConflict:
+                  value:
+                    error:
+                      code: ERROR_IDEMPOTENCY_CONFLICT
+                      message: Same idempotency key with different request payload
+                      details:
+                        idempotencyKey: 7f18fa66-1a0e-4b8e-8f4c-48d3e7be2adb
+  /v2/jobs/{jobId}:
+    get:
+      tags: [Jobs]
+      summary: Get render job status
+      operationId: getJobV2
+      parameters:
+        - $ref: '#/components/parameters/XWorkspaceId'
+        - $ref: '#/components/parameters/JobId'
+      responses:
+        '200':
+          description: Render job detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RenderJobResponseEnvelopeV2'
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    XWorkspaceId:
+      name: X-Workspace-Id
+      in: header
+      required: true
+      schema:
+        type: string
+      description: Workspace boundary for tenancy isolation.
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+      description: Required for POST /v2/render.
+    DocumentId:
+      name: documentId
+      in: path
+      required: true
+      schema: { type: string }
+    JobId:
+      name: jobId
+      in: path
+      required: true
+      schema: { type: string }
+  responses:
+    BadRequestError:
+      description: Bad request
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponseV2' }
+    UnauthorizedError:
+      description: Unauthorized
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponseV2' }
+    ForbiddenError:
+      description: Forbidden
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponseV2' }
+    NotFoundError:
+      description: Not found
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponseV2' }
+    MappingFailedError:
+      description: Anchor mapping validation failed
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponseV2' }
+  schemas:
+    DataEnvelopeMetaV2:
+      type: object
+      additionalProperties: false
+      properties:
+        requestId: { type: string }
+        timestamp: { type: string, format: date-time }
+    DocumentStatusV2:
+      type: string
+      enum: [UPLOADED, PARSING, LAYOUT_READY, HAS_ACTIVE_RENDER_JOB, COMPLETED, FAILED]
+    SnapshotStatusV2:
+      type: string
+      enum: [DRAFT, LOCKED, ARCHIVED]
+    RenderJobStatusV2:
+      type: string
+      enum: [PENDING, RUNNING, COMPLETED, FAILED]
+    BlockTypeV2:
+      type: string
+      enum: [TEXT, FIGURE, TABLE, DECORATIVE]
+    RenderModeV2:
+      type: string
+      enum: [INPAINT_TELEA, INPAINT_NS, SOLID_PATCH, AI_GEN]
+    QualityModeV2:
+      type: string
+      enum: [FAST, ACCURATE]
+    DomainProfileV2:
+      type: string
+      enum: [UI, MANGA]
+    WarningCodeV2:
+      type: string
+      enum:
+        - WARN_LOW_CONFIDENCE
+        - WARN_MISSING_CONFIDENCE
+        - WARN_RECTANGULAR_POLYGON_INFERRED
+        - WARN_MISSING_PAGE_GROUNDING
+        - WARN_FIGURE_BLOCK_NON_EDITABLE
+        - WARN_COMPLEX_BG
+        - WARN_OVERFLOW_UNRESOLVED
+    ErrorCodeV2:
+      type: string
+      enum:
+        - ERROR_MAPPING_FAILED
+        - ERROR_INVALID_POLYGON
+        - ERROR_PROVIDER_PAYLOAD_INVALID
+        - ERROR_PROVIDER_GROUNDING_INVALID
+        - ERROR_PROVIDER_PAGE_DIMENSIONS_MISSING
+        - ERROR_ANCHOR_NORMALIZATION_FAILED
+        - ERROR_RENDER_OVERFLOW
+        - ERROR_INPAINT_COMPLEXITY
+        - ERROR_CONTENT_POLICY_VIOLATION
+        - ERROR_IDEMPOTENCY_CONFLICT
+        - ERROR_SNAPSHOT_CONFLICT
+        - ERROR_RENDER_ALREADY_IN_PROGRESS
+        - ERROR_ADAPTER_NORMALIZATION_FAILED
+    WarningV2:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code: { $ref: '#/components/schemas/WarningCodeV2' }
+        message: { type: string }
+        blockId: { type: string }
+    ErrorObjectV2:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code: { $ref: '#/components/schemas/ErrorCodeV2' }
+        message: { type: string }
+        details:
+          type: object
+          additionalProperties: true
+    ErrorResponseV2:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error: { $ref: '#/components/schemas/ErrorObjectV2' }
+    BoundingBoxV2:
+      type: object
+      additionalProperties: false
+      required: [x, y, w, h]
+      properties:
+        x: { type: number }
+        y: { type: number }
+        w: { type: number }
+        h: { type: number }
+    NormalizedBoxV2:
+      type: object
+      additionalProperties: false
+      required: [left, top, right, bottom]
+      properties:
+        left: { type: number, minimum: 0, maximum: 1 }
+        top: { type: number, minimum: 0, maximum: 1 }
+        right: { type: number, minimum: 0, maximum: 1 }
+        bottom: { type: number, minimum: 0, maximum: 1 }
+    PolygonPointV2:
+      type: array
+      minItems: 2
+      maxItems: 2
+      items: { type: number }
+    PolygonV2:
+      type: array
+      minItems: 4
+      items: { $ref: '#/components/schemas/PolygonPointV2' }
+    StyleHintsV2:
+      type: object
+      additionalProperties: false
+      properties:
+        fontSize: { type: number }
+        fontColor: { type: string }
+        isBold: { type: boolean }
+        fontHint: { type: [string, 'null'] }
+        strokeHint: { type: [string, 'null'] }
+        shadowHint: { type: [string, 'null'] }
+        baseline: { type: [string, 'null'] }
+        direction: { type: [string, 'null'] }
+    BlockSourceV2:
+      type: object
+      additionalProperties: false
+      properties:
+        provider: { type: string }
+        providerChunkId: { type: [string, 'null'] }
+        providerType: { type: [string, 'null'] }
+    BlockV2:
+      type: object
+      additionalProperties: false
+      required: [id, page, blockType, polygon, boundingBox, originalText]
+      properties:
+        id: { type: string }
+        page: { type: integer, minimum: 0 }
+        blockType: { $ref: '#/components/schemas/BlockTypeV2' }
+        polygon: { $ref: '#/components/schemas/PolygonV2' }
+        boundingBox: { $ref: '#/components/schemas/BoundingBoxV2' }
+        normalizedBox: { $ref: '#/components/schemas/NormalizedBoxV2' }
+        originalText: { type: string }
+        confidence: { type: number }
+        readingOrder: { type: integer }
+        angle: { type: number }
+        styleHints: { $ref: '#/components/schemas/StyleHintsV2' }
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/WarningV2' }
+        source: { $ref: '#/components/schemas/BlockSourceV2' }
+    LayoutAnchorV2:
+      type: object
+      additionalProperties: false
+      required: [anchorId, blockId]
+      properties:
+        anchorId: { type: string }
+        blockId: { type: string }
+    MappingReportV2:
+      type: object
+      additionalProperties: false
+      required: [missingAnchors, duplicateAnchors, orphanAnchors]
+      properties:
+        missingAnchors:
+          type: array
+          items: { type: string }
+        duplicateAnchors:
+          type: array
+          items: { type: string }
+        orphanAnchors:
+          type: array
+          items: { type: string }
+    LayoutDocumentV2:
+      type: object
+      additionalProperties: false
+      required: [snapshotId, documentId, markdown, anchors, status]
+      properties:
+        snapshotId: { type: string }
+        baseSnapshotId: { type: [string, 'null'] }
+        documentId: { type: string }
+        markdown: { type: string }
+        anchors:
+          type: array
+          items: { $ref: '#/components/schemas/LayoutAnchorV2' }
+        status: { $ref: '#/components/schemas/SnapshotStatusV2' }
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/WarningV2' }
+        mappingReport: { $ref: '#/components/schemas/MappingReportV2' }
+        totalPages: { type: integer, minimum: 1 }
+        loadedPageRange:
+          type: object
+          additionalProperties: false
+          required: [from, to]
+          properties:
+            from: { type: integer, minimum: 0 }
+            to: { type: integer, minimum: 0 }
+    DeterministicManifestV2:
+      type: object
+      additionalProperties: false
+      required:
+        - provider
+        - providerModelVersion
+        - providerPayloadVersion
+        - adapterVersion
+        - layoutPolicyVersion
+        - inpaintPolicyVersion
+        - renderPolicyVersion
+        - algoVersion
+        - domainProfile
+        - runtimeFingerprint
+      properties:
+        provider: { type: string }
+        providerModelVersion: { type: string }
+        providerPayloadVersion: { type: string }
+        adapterVersion: { type: string }
+        layoutPolicyVersion: { type: string }
+        inpaintPolicyVersion: { type: string }
+        renderPolicyVersion: { type: string }
+        algoVersion: { type: string }
+        domainProfile: { $ref: '#/components/schemas/DomainProfileV2' }
+        runtimeFingerprint: { type: string }
+    RenderJobV2:
+      type: object
+      additionalProperties: false
+      required: [jobId, status, claimVersion, progress]
+      properties:
+        jobId: { type: string }
+        documentId: { type: string }
+        snapshotId: { type: string }
+        status: { $ref: '#/components/schemas/RenderJobStatusV2' }
+        claimVersion: { type: integer, minimum: 0 }
+        progress: { type: integer, minimum: 0, maximum: 100 }
+        resultUrl: { type: [string, 'null'] }
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/WarningV2' }
+        fallbackApplied: { type: boolean }
+        fallbackReason: { type: [string, 'null'] }
+        deterministicManifest: { $ref: '#/components/schemas/DeterministicManifestV2' }
+        error: { $ref: '#/components/schemas/ErrorObjectV2' }
+    UploadUrlRequestV2:
+      type: object
+      additionalProperties: false
+      required: [filename, contentType, sizeBytes]
+      properties:
+        filename: { type: string }
+        contentType: { type: string }
+        sizeBytes: { type: integer, minimum: 1 }
+    UploadUrlResponseV2:
+      type: object
+      additionalProperties: false
+      required: [uploadUrl, objectKey, expiresAt, requiredHeaders, maxSizeBytes, allowedContentTypes]
+      properties:
+        uploadUrl: { type: string }
+        objectKey: { type: string }
+        expiresAt: { type: string, format: date-time }
+        requiredHeaders:
+          type: object
+          additionalProperties: { type: string }
+        maxSizeBytes: { type: integer }
+        allowedContentTypes:
+          type: array
+          items: { type: string }
+    ParseDocumentRequestV2:
+      type: object
+      additionalProperties: false
+      required: [fileUrl]
+      properties:
+        fileUrl: { type: string }
+        options:
+          type: object
+          additionalProperties: false
+          properties:
+            forceOcr: { type: boolean }
+            providerHint: { type: string }
+    ParseDocumentAcceptedV2:
+      type: object
+      additionalProperties: false
+      required: [documentId, status]
+      properties:
+        documentId: { type: string }
+        status: { $ref: '#/components/schemas/DocumentStatusV2' }
+    PatchLayoutRequestV2:
+      type: object
+      additionalProperties: false
+      required: [baseSnapshotId, markdown, persistAsSnapshot]
+      properties:
+        baseSnapshotId: { type: string }
+        markdown: { type: string }
+        persistAsSnapshot: { type: boolean, const: true }
+    RenderRequestV2:
+      type: object
+      additionalProperties: false
+      required: [snapshotId, renderMode, qualityMode, domainProfile]
+      properties:
+        snapshotId: { type: string }
+        renderMode: { $ref: '#/components/schemas/RenderModeV2' }
+        qualityMode: { $ref: '#/components/schemas/QualityModeV2' }
+        domainProfile: { $ref: '#/components/schemas/DomainProfileV2' }
+        webhookUrl: { type: [string, 'null'] }
+    DocumentSummaryV2:
+      type: object
+      additionalProperties: false
+      required: [documentId, filename, status, createdAt, updatedAt]
+      properties:
+        documentId: { type: string }
+        filename: { type: string }
+        status: { $ref: '#/components/schemas/DocumentStatusV2' }
+        activeJobId: { type: [string, 'null'] }
+        currentSnapshotId: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    SnapshotHistoryItemV2:
+      type: object
+      additionalProperties: false
+      required: [snapshotId, status, version, createdAt]
+      properties:
+        snapshotId: { type: string }
+        status: { $ref: '#/components/schemas/SnapshotStatusV2' }
+        version: { type: integer, minimum: 1 }
+        createdAt: { type: string, format: date-time }
+    JobHistoryItemV2:
+      type: object
+      additionalProperties: false
+      required: [jobId, status, createdAt]
+      properties:
+        jobId: { type: string }
+        status: { $ref: '#/components/schemas/RenderJobStatusV2' }
+        createdAt: { type: string, format: date-time }
+        completedAt: { type: [string, 'null'], format: date-time }
+    DocumentHistoryV2:
+      type: object
+      additionalProperties: false
+      required: [documentId, snapshots, jobs]
+      properties:
+        documentId: { type: string }
+        snapshots:
+          type: array
+          items: { $ref: '#/components/schemas/SnapshotHistoryItemV2' }
+        jobs:
+          type: array
+          items: { $ref: '#/components/schemas/JobHistoryItemV2' }
+    DocumentListDataV2:
+      type: object
+      additionalProperties: false
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/DocumentSummaryV2' }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    UploadUrlResponseEnvelopeV2:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/UploadUrlResponseV2' }
+        meta: { $ref: '#/components/schemas/DataEnvelopeMetaV2' }
+    ParseDocumentResponseEnvelopeV2:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/ParseDocumentAcceptedV2' }
+        meta: { $ref: '#/components/schemas/DataEnvelopeMetaV2' }
+    DocumentListResponseEnvelopeV2:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/DocumentListDataV2' }
+        meta: { $ref: '#/components/schemas/DataEnvelopeMetaV2' }
+    DocumentHistoryResponseEnvelopeV2:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/DocumentHistoryV2' }
+        meta: { $ref: '#/components/schemas/DataEnvelopeMetaV2' }
+    LayoutDocumentResponseEnvelopeV2:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/LayoutDocumentV2' }
+        meta: { $ref: '#/components/schemas/DataEnvelopeMetaV2' }
+    BlocksDataV2:
+      type: object
+      additionalProperties: false
+      required: [documentId, blocks]
+      properties:
+        documentId: { type: string }
+        blocks:
+          type: array
+          items: { $ref: '#/components/schemas/BlockV2' }
+        totalPages: { type: integer }
+        loadedPageRange:
+          type: object
+          additionalProperties: false
+          required: [from, to]
+          properties:
+            from: { type: integer }
+            to: { type: integer }
+    BlocksResponseEnvelopeV2:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/BlocksDataV2' }
+        meta: { $ref: '#/components/schemas/DataEnvelopeMetaV2' }
+    RenderJobResponseEnvelopeV2:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/RenderJobV2' }
+        meta: { $ref: '#/components/schemas/DataEnvelopeMetaV2' }

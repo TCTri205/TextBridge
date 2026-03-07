@@ -1,0 +1,9 @@
+{
+  "jobId": "job_001",
+  "status": "RUNNING",
+  "claimVersion": 2,
+  "progress": 45,
+  "warnings": [
+    { "code": "WARN_COMPLEX_BG", "message": "Fallback applied", "blockId": "block_001" }
+  ]
+}

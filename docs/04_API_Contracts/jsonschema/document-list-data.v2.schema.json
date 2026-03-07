@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://textbridge.local/schemas/document-list-data.v2.schema.json",
+  "title": "DocumentListDataV2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["items", "page", "pageSize", "total"],
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["documentId", "filename", "status", "createdAt", "updatedAt"],
+        "properties": {
+          "documentId": { "type": "string" },
+          "filename": { "type": "string" },
+          "status": { "$ref": "common.v2.schema.json#/$defs/DocumentStatusV2" },
+          "activeJobId": { "type": ["string", "null"] },
+          "currentSnapshotId": { "type": ["string", "null"] },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      }
+    },
+    "page": { "type": "integer", "minimum": 1 },
+    "pageSize": { "type": "integer", "minimum": 1 },
+    "total": { "type": "integer", "minimum": 0 }
+  }
+}

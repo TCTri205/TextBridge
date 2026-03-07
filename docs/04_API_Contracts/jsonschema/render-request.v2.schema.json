@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://textbridge.local/schemas/render-request.v2.schema.json",
+  "title": "RenderRequestV2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["snapshotId", "renderMode", "qualityMode", "domainProfile"],
+  "properties": {
+    "snapshotId": { "type": "string" },
+    "renderMode": { "$ref": "common.v2.schema.json#/$defs/RenderModeV2" },
+    "qualityMode": { "$ref": "common.v2.schema.json#/$defs/QualityModeV2" },
+    "domainProfile": { "$ref": "common.v2.schema.json#/$defs/DomainProfileV2" },
+    "webhookUrl": { "type": ["string", "null"] }
+  }
+}

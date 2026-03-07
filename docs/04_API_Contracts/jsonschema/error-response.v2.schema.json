@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://textbridge.local/schemas/error-response.v2.schema.json",
+  "title": "ErrorResponseV2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["error"],
+  "properties": {
+    "error": { "$ref": "common.v2.schema.json#/$defs/ErrorObjectV2" }
+  }
+}

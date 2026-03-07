@@ -1,0 +1,61 @@
+{
+  "version": "1.0",
+  "updated_at": "2026-03-07",
+  "last_completed_issue": "TextBridge-urf.2.2",
+  "current_focus": "Execute one terminal TextBridge task cycle with strict single-WIP and blocked-state protocol",
+  "open_blockers": [
+    {
+      "issue_id": "TextBridge-urf.2.3.3",
+      "reason": "E1-S3 story closure delayed; mandatory-check policy evidence still missing"
+    },
+    {
+      "issue_id": "TextBridge-0pp",
+      "reason": "E1-S3-T3 verification remains deferred until git+remote hosting is provisioned"
+    }
+  ],
+  "preferred_gates": [
+    "bd show <id>",
+    "python .opencode/skill/textbridge-beads-executor/scripts/select_leaf_task.py",
+    "bd set-state <id> flow=blocked --reason \"...\"",
+    "project-specific validation commands by task type"
+  ],
+  "environment_notes": [
+    "Use bd + compact memory in all environments; add git push workflow only when repository is initialized",
+    "Use sprint-first ordering (S0 then S1+) unless user overrides",
+    "Keep exactly one task in_progress at all times"
+  ],
+  "next_candidates": [
+    "TextBridge-0pp",
+    "TextBridge-urf.2.2",
+    "TextBridge-urf.2.3.4",
+    "TextBridge-urf.2.3.3",
+    "TextBridge-urf.2.1"
+  ],
+  "recent_entries": [
+    {
+      "issue_id": "TextBridge-0pp",
+      "status": "blocked",
+      "date": "2026-03-07"
+    },
+    {
+      "issue_id": "TextBridge-0pp",
+      "status": "blocked",
+      "date": "2026-03-07"
+    },
+    {
+      "issue_id": "TextBridge-urf.2.2",
+      "status": "closed",
+      "date": "2026-03-07"
+    },
+    {
+      "issue_id": "TextBridge-0pp",
+      "status": "blocked",
+      "date": "2026-03-07"
+    },
+    {
+      "issue_id": "TextBridge-urf.2.3.3",
+      "status": "blocked",
+      "date": "2026-03-07"
+    }
+  ]
+}

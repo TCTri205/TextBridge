@@ -1,0 +1,9 @@
+{
+  "snapshotId": "snap_001",
+  "documentId": "doc_001",
+  "markdown": "[Hello]{#block_001}",
+  "anchors": [
+    { "anchorId": "block_001", "blockId": "block_001" }
+  ],
+  "status": "EDITING"
+}

@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://textbridge.local/schemas/layout-document.v2.schema.json",
+  "title": "LayoutDocumentV2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["snapshotId", "documentId", "markdown", "anchors", "status"],
+  "properties": {
+    "snapshotId": { "type": "string" },
+    "baseSnapshotId": { "type": ["string", "null"] },
+    "documentId": { "type": "string" },
+    "markdown": { "type": "string" },
+    "anchors": {
+      "type": "array",
+      "items": { "$ref": "common.v2.schema.json#/$defs/LayoutAnchorV2" }
+    },
+    "status": { "$ref": "common.v2.schema.json#/$defs/SnapshotStatusV2" },
+    "warnings": {
+      "type": "array",
+      "items": { "$ref": "common.v2.schema.json#/$defs/WarningV2" }
+    },
+    "mappingReport": { "$ref": "common.v2.schema.json#/$defs/MappingReportV2" },
+    "totalPages": { "type": "integer", "minimum": 1 },
+    "loadedPageRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to"],
+      "properties": {
+        "from": { "type": "integer", "minimum": 0 },
+        "to": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

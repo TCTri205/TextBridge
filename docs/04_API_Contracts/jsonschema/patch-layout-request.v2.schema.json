@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://textbridge.local/schemas/patch-layout-request.v2.schema.json",
+  "title": "PatchLayoutRequestV2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["baseSnapshotId", "markdown", "persistAsSnapshot"],
+  "properties": {
+    "baseSnapshotId": { "type": "string" },
+    "markdown": { "type": "string" },
+    "persistAsSnapshot": { "const": true }
+  }
+}

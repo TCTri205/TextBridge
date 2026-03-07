@@ -1,0 +1,11 @@
+{
+  "error": {
+    "code": "ERROR_SNAPSHOT_CONFLICT",
+    "message": "Client snapshot is stale",
+    "details": {
+      "expectedSnapshotId": "snap_010",
+      "providedBaseSnapshotId": "snap_009",
+      "latestSnapshotId": "snap_010"
+    }
+  }
+}

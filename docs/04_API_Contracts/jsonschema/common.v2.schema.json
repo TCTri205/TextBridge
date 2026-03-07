@@ -1,0 +1,177 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://textbridge.local/schemas/common.v2.schema.json",
+  "title": "TextBridge Common V2",
+  "type": "object",
+  "$defs": {
+    "DocumentStatusV2": {
+      "type": "string",
+      "enum": ["UPLOADED", "PARSING", "LAYOUT_READY", "HAS_ACTIVE_RENDER_JOB", "COMPLETED", "FAILED"]
+    },
+    "SnapshotStatusV2": {
+      "type": "string",
+      "enum": ["DRAFT", "LOCKED", "ARCHIVED"]
+    },
+    "RenderJobStatusV2": {
+      "type": "string",
+      "enum": ["PENDING", "RUNNING", "COMPLETED", "FAILED"]
+    },
+    "BlockTypeV2": {
+      "type": "string",
+      "enum": ["TEXT", "FIGURE", "TABLE", "DECORATIVE"]
+    },
+    "RenderModeV2": {
+      "type": "string",
+      "enum": ["INPAINT_TELEA", "INPAINT_NS", "SOLID_PATCH", "AI_GEN"]
+    },
+    "QualityModeV2": {
+      "type": "string",
+      "enum": ["FAST", "ACCURATE"]
+    },
+    "DomainProfileV2": {
+      "type": "string",
+      "enum": ["UI", "MANGA"]
+    },
+    "WarningCodeV2": {
+      "type": "string",
+      "enum": [
+        "WARN_LOW_CONFIDENCE",
+        "WARN_MISSING_CONFIDENCE",
+        "WARN_RECTANGULAR_POLYGON_INFERRED",
+        "WARN_MISSING_PAGE_GROUNDING",
+        "WARN_FIGURE_BLOCK_NON_EDITABLE",
+        "WARN_COMPLEX_BG",
+        "WARN_OVERFLOW_UNRESOLVED"
+      ]
+    },
+    "ErrorCodeV2": {
+      "type": "string",
+      "enum": [
+        "ERROR_MAPPING_FAILED",
+        "ERROR_INVALID_POLYGON",
+        "ERROR_PROVIDER_PAYLOAD_INVALID",
+        "ERROR_PROVIDER_GROUNDING_INVALID",
+        "ERROR_PROVIDER_PAGE_DIMENSIONS_MISSING",
+        "ERROR_ANCHOR_NORMALIZATION_FAILED",
+        "ERROR_RENDER_OVERFLOW",
+        "ERROR_INPAINT_COMPLEXITY",
+        "ERROR_CONTENT_POLICY_VIOLATION",
+        "ERROR_IDEMPOTENCY_CONFLICT",
+        "ERROR_SNAPSHOT_CONFLICT",
+        "ERROR_RENDER_ALREADY_IN_PROGRESS",
+        "ERROR_ADAPTER_NORMALIZATION_FAILED"
+      ]
+    },
+    "ApiMetaV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requestId": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      }
+    },
+    "WarningV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "$ref": "#/$defs/WarningCodeV2" },
+        "message": { "type": "string" },
+        "blockId": { "type": "string" }
+      }
+    },
+    "ErrorObjectV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "$ref": "#/$defs/ErrorCodeV2" },
+        "message": { "type": "string" },
+        "details": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      }
+    },
+    "BoundingBoxV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "w": { "type": "number" },
+        "h": { "type": "number" }
+      }
+    },
+    "NormalizedBoxV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["left", "top", "right", "bottom"],
+      "properties": {
+        "left": { "type": "number", "minimum": 0, "maximum": 1 },
+        "top": { "type": "number", "minimum": 0, "maximum": 1 },
+        "right": { "type": "number", "minimum": 0, "maximum": 1 },
+        "bottom": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "PolygonPointV2": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "number" }
+    },
+    "PolygonV2": {
+      "type": "array",
+      "minItems": 4,
+      "items": { "$ref": "#/$defs/PolygonPointV2" }
+    },
+    "LayoutAnchorV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["anchorId", "blockId"],
+      "properties": {
+        "anchorId": { "type": "string" },
+        "blockId": { "type": "string" }
+      }
+    },
+    "MappingReportV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["missingAnchors", "duplicateAnchors", "orphanAnchors"],
+      "properties": {
+        "missingAnchors": { "type": "array", "items": { "type": "string" } },
+        "duplicateAnchors": { "type": "array", "items": { "type": "string" } },
+        "orphanAnchors": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "DeterministicManifestV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "providerModelVersion",
+        "providerPayloadVersion",
+        "adapterVersion",
+        "layoutPolicyVersion",
+        "inpaintPolicyVersion",
+        "renderPolicyVersion",
+        "algoVersion",
+        "domainProfile",
+        "runtimeFingerprint"
+      ],
+      "properties": {
+        "provider": { "type": "string" },
+        "providerModelVersion": { "type": "string" },
+        "providerPayloadVersion": { "type": "string" },
+        "adapterVersion": { "type": "string" },
+        "layoutPolicyVersion": { "type": "string" },
+        "inpaintPolicyVersion": { "type": "string" },
+        "renderPolicyVersion": { "type": "string" },
+        "algoVersion": { "type": "string" },
+        "domainProfile": { "$ref": "#/$defs/DomainProfileV2" },
+        "runtimeFingerprint": { "type": "string" }
+      }
+    }
+  }
+}

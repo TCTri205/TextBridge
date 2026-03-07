@@ -1,0 +1,42 @@
+# Agent Instructions
+
+This project uses **bd** (beads) for issue tracking. Run `bd onboard` to get started.
+
+## Quick Reference
+
+```bash
+bd ready              # Find available work
+bd show <id>          # View issue details
+bd update <id> --status in_progress  # Claim work
+bd close <id>         # Complete work
+bd sync               # Sync with git
+```
+
+## Landing the Plane (Session Completion)
+
+**When ending a work session**, complete all applicable steps below.
+
+`git push` is mandatory only for a checkpoint session (story/module completion) or when explicitly requested.
+
+**MANDATORY WORKFLOW:**
+
+1. **File issues for remaining work** - Create issues for anything that needs follow-up
+2. **Run quality gates** (if code changed) - Tests, linters, builds
+3. **Update issue status** - Close finished work, update in-progress items
+4. **PUSH TO REMOTE** - Mandatory for checkpoint sessions:
+   ```bash
+   git pull --rebase
+   bd sync
+   git push
+   git status  # MUST show "up to date with origin"
+   ```
+5. **Clean up** - Clear stashes, prune remote branches
+6. **Verify** - For checkpoint sessions, all changes committed AND pushed
+7. **Hand off** - Provide context for next session
+
+**CRITICAL RULES:**
+- Do not force commit per small task/subtask; prefer story/module checkpoint cadence
+- For non-checkpoint sessions, handoff must clearly state `git-deferred (checkpoint not reached)`
+- For checkpoint sessions, do not stop before successful `git push`
+- NEVER say "ready to push when you are" for checkpoint sessions - execute push flow directly
+- If checkpoint push fails, resolve and retry until it succeeds

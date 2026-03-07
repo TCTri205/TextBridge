@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://textbridge.local/schemas/upload-url-request.v2.schema.json",
+  "title": "UploadUrlRequestV2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["filename", "contentType", "sizeBytes"],
+  "properties": {
+    "filename": { "type": "string", "minLength": 1 },
+    "contentType": { "type": "string", "minLength": 1 },
+    "sizeBytes": { "type": "integer", "minimum": 1 }
+  }
+}

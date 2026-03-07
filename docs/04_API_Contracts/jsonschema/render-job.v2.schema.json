@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://textbridge.local/schemas/render-job.v2.schema.json",
+  "title": "RenderJobV2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["jobId", "status", "claimVersion", "progress"],
+  "properties": {
+    "jobId": { "type": "string" },
+    "documentId": { "type": "string" },
+    "snapshotId": { "type": "string" },
+    "status": { "$ref": "common.v2.schema.json#/$defs/RenderJobStatusV2" },
+    "claimVersion": { "type": "integer", "minimum": 0 },
+    "progress": { "type": "integer", "minimum": 0, "maximum": 100 },
+    "resultUrl": { "type": ["string", "null"] },
+    "warnings": {
+      "type": "array",
+      "items": { "$ref": "common.v2.schema.json#/$defs/WarningV2" }
+    },
+    "fallbackApplied": { "type": "boolean" },
+    "fallbackReason": { "type": ["string", "null"] },
+    "deterministicManifest": { "$ref": "common.v2.schema.json#/$defs/DeterministicManifestV2" },
+    "error": { "$ref": "common.v2.schema.json#/$defs/ErrorObjectV2" }
+  }
+}

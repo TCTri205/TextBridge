@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://textbridge.local/schemas/upload-url-response.v2.schema.json",
+  "title": "UploadUrlResponseV2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["uploadUrl", "objectKey", "expiresAt", "requiredHeaders", "maxSizeBytes", "allowedContentTypes"],
+  "properties": {
+    "uploadUrl": { "type": "string" },
+    "objectKey": { "type": "string" },
+    "expiresAt": { "type": "string", "format": "date-time" },
+    "requiredHeaders": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "maxSizeBytes": { "type": "integer", "minimum": 1 },
+    "allowedContentTypes": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}

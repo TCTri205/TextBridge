@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://textbridge.local/schemas/blocks-data.v2.schema.json",
+  "title": "BlocksDataV2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["documentId", "blocks"],
+  "properties": {
+    "documentId": { "type": "string" },
+    "blocks": {
+      "type": "array",
+      "items": { "$ref": "block.v2.schema.json" }
+    },
+    "totalPages": { "type": "integer", "minimum": 1 },
+    "loadedPageRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to"],
+      "properties": {
+        "from": { "type": "integer", "minimum": 0 },
+        "to": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

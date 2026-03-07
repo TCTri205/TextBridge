@@ -1,0 +1,35 @@
+name: Docs Consistency Gate
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+jobs:
+  docs-consistency:
+    name: docs-consistency
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run docs consistency checker
+        run: python scripts/check_docs_consistency.py
+
+      - name: Run contract drift checker
+        run: python scripts/check_contract_drift.py
+
+      - name: Upload docs consistency report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: docs-contract-reports
+          path: |
+            docs/00_Documentation_Standards/Consistency_Checklist_Report.md
+            docs/00_Documentation_Standards/Contract_Drift_Report.md
+            docs/00_Documentation_Standards/Contract_Drift_Report.json
+          if-no-files-found: error

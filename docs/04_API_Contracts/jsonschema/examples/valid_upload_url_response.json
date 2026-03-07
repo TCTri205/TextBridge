@@ -1,0 +1,10 @@
+{
+  "uploadUrl": "https://storage.example.com/upload/signed",
+  "objectKey": "ws_001/doc_001/input.jpg",
+  "expiresAt": "2026-03-06T12:00:00Z",
+  "requiredHeaders": {
+    "Content-Type": "image/jpeg"
+  },
+  "maxSizeBytes": 5242880,
+  "allowedContentTypes": ["image/jpeg", "image/png"]
+}

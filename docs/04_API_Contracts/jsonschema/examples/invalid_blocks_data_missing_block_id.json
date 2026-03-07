@@ -1,0 +1,12 @@
+{
+  "documentId": "doc_001",
+  "blocks": [
+    {
+      "page": 0,
+      "blockType": "TEXT",
+      "polygon": [[10, 10], [100, 10], [100, 50], [10, 50]],
+      "boundingBox": { "x": 10, "y": 10, "w": 90, "h": 40 },
+      "originalText": "Sample text"
+    }
+  ]
+}

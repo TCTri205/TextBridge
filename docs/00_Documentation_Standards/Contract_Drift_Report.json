@@ -1,0 +1,246 @@
+{
+  "generated_at": "2026-03-07T12:29:08.884656+00:00",
+  "drift_count": 0,
+  "result": "pass",
+  "sources": {
+    "openapi": "docs/04_API_Contracts/openapi.v2.1.full.yaml",
+    "jsonschema": "docs/04_API_Contracts/jsonschema/common.v2.schema.json",
+    "frontend": "docs/06_Frontend_Design/Frontend_Interface_Contracts_V21.md"
+  },
+  "checks": [
+    {
+      "enum": "DocumentStatusV2",
+      "status": "pass",
+      "message": "aligned",
+      "openapi": [
+        "UPLOADED",
+        "PARSING",
+        "LAYOUT_READY",
+        "HAS_ACTIVE_RENDER_JOB",
+        "COMPLETED",
+        "FAILED"
+      ],
+      "jsonschema": [
+        "UPLOADED",
+        "PARSING",
+        "LAYOUT_READY",
+        "HAS_ACTIVE_RENDER_JOB",
+        "COMPLETED",
+        "FAILED"
+      ],
+      "frontend": [
+        "UPLOADED",
+        "PARSING",
+        "LAYOUT_READY",
+        "HAS_ACTIVE_RENDER_JOB",
+        "COMPLETED",
+        "FAILED"
+      ]
+    },
+    {
+      "enum": "SnapshotStatusV2",
+      "status": "pass",
+      "message": "aligned",
+      "openapi": [
+        "DRAFT",
+        "LOCKED",
+        "ARCHIVED"
+      ],
+      "jsonschema": [
+        "DRAFT",
+        "LOCKED",
+        "ARCHIVED"
+      ],
+      "frontend": [
+        "DRAFT",
+        "LOCKED",
+        "ARCHIVED"
+      ]
+    },
+    {
+      "enum": "RenderJobStatusV2",
+      "status": "pass",
+      "message": "aligned",
+      "openapi": [
+        "PENDING",
+        "RUNNING",
+        "COMPLETED",
+        "FAILED"
+      ],
+      "jsonschema": [
+        "PENDING",
+        "RUNNING",
+        "COMPLETED",
+        "FAILED"
+      ],
+      "frontend": [
+        "PENDING",
+        "RUNNING",
+        "COMPLETED",
+        "FAILED"
+      ]
+    },
+    {
+      "enum": "BlockTypeV2",
+      "status": "pass",
+      "message": "aligned",
+      "openapi": [
+        "TEXT",
+        "FIGURE",
+        "TABLE",
+        "DECORATIVE"
+      ],
+      "jsonschema": [
+        "TEXT",
+        "FIGURE",
+        "TABLE",
+        "DECORATIVE"
+      ],
+      "frontend": [
+        "TEXT",
+        "FIGURE",
+        "TABLE",
+        "DECORATIVE"
+      ]
+    },
+    {
+      "enum": "RenderModeV2",
+      "status": "pass",
+      "message": "aligned",
+      "openapi": [
+        "INPAINT_TELEA",
+        "INPAINT_NS",
+        "SOLID_PATCH",
+        "AI_GEN"
+      ],
+      "jsonschema": [
+        "INPAINT_TELEA",
+        "INPAINT_NS",
+        "SOLID_PATCH",
+        "AI_GEN"
+      ],
+      "frontend": [
+        "INPAINT_TELEA",
+        "INPAINT_NS",
+        "SOLID_PATCH",
+        "AI_GEN"
+      ]
+    },
+    {
+      "enum": "QualityModeV2",
+      "status": "pass",
+      "message": "aligned",
+      "openapi": [
+        "FAST",
+        "ACCURATE"
+      ],
+      "jsonschema": [
+        "FAST",
+        "ACCURATE"
+      ],
+      "frontend": [
+        "FAST",
+        "ACCURATE"
+      ]
+    },
+    {
+      "enum": "DomainProfileV2",
+      "status": "pass",
+      "message": "aligned",
+      "openapi": [
+        "UI",
+        "MANGA"
+      ],
+      "jsonschema": [
+        "UI",
+        "MANGA"
+      ],
+      "frontend": [
+        "UI",
+        "MANGA"
+      ]
+    },
+    {
+      "enum": "WarningCodeV2",
+      "status": "pass",
+      "message": "aligned",
+      "openapi": [
+        "WARN_LOW_CONFIDENCE",
+        "WARN_MISSING_CONFIDENCE",
+        "WARN_RECTANGULAR_POLYGON_INFERRED",
+        "WARN_MISSING_PAGE_GROUNDING",
+        "WARN_FIGURE_BLOCK_NON_EDITABLE",
+        "WARN_COMPLEX_BG",
+        "WARN_OVERFLOW_UNRESOLVED"
+      ],
+      "jsonschema": [
+        "WARN_LOW_CONFIDENCE",
+        "WARN_MISSING_CONFIDENCE",
+        "WARN_RECTANGULAR_POLYGON_INFERRED",
+        "WARN_MISSING_PAGE_GROUNDING",
+        "WARN_FIGURE_BLOCK_NON_EDITABLE",
+        "WARN_COMPLEX_BG",
+        "WARN_OVERFLOW_UNRESOLVED"
+      ],
+      "frontend": [
+        "WARN_LOW_CONFIDENCE",
+        "WARN_MISSING_CONFIDENCE",
+        "WARN_RECTANGULAR_POLYGON_INFERRED",
+        "WARN_MISSING_PAGE_GROUNDING",
+        "WARN_FIGURE_BLOCK_NON_EDITABLE",
+        "WARN_COMPLEX_BG",
+        "WARN_OVERFLOW_UNRESOLVED"
+      ]
+    },
+    {
+      "enum": "ErrorCodeV2",
+      "status": "pass",
+      "message": "aligned",
+      "openapi": [
+        "ERROR_MAPPING_FAILED",
+        "ERROR_INVALID_POLYGON",
+        "ERROR_PROVIDER_PAYLOAD_INVALID",
+        "ERROR_PROVIDER_GROUNDING_INVALID",
+        "ERROR_PROVIDER_PAGE_DIMENSIONS_MISSING",
+        "ERROR_ANCHOR_NORMALIZATION_FAILED",
+        "ERROR_RENDER_OVERFLOW",
+        "ERROR_INPAINT_COMPLEXITY",
+        "ERROR_CONTENT_POLICY_VIOLATION",
+        "ERROR_IDEMPOTENCY_CONFLICT",
+        "ERROR_SNAPSHOT_CONFLICT",
+        "ERROR_RENDER_ALREADY_IN_PROGRESS",
+        "ERROR_ADAPTER_NORMALIZATION_FAILED"
+      ],
+      "jsonschema": [
+        "ERROR_MAPPING_FAILED",
+        "ERROR_INVALID_POLYGON",
+        "ERROR_PROVIDER_PAYLOAD_INVALID",
+        "ERROR_PROVIDER_GROUNDING_INVALID",
+        "ERROR_PROVIDER_PAGE_DIMENSIONS_MISSING",
+        "ERROR_ANCHOR_NORMALIZATION_FAILED",
+        "ERROR_RENDER_OVERFLOW",
+        "ERROR_INPAINT_COMPLEXITY",
+        "ERROR_CONTENT_POLICY_VIOLATION",
+        "ERROR_IDEMPOTENCY_CONFLICT",
+        "ERROR_SNAPSHOT_CONFLICT",
+        "ERROR_RENDER_ALREADY_IN_PROGRESS",
+        "ERROR_ADAPTER_NORMALIZATION_FAILED"
+      ],
+      "frontend": [
+        "ERROR_MAPPING_FAILED",
+        "ERROR_INVALID_POLYGON",
+        "ERROR_PROVIDER_PAYLOAD_INVALID",
+        "ERROR_PROVIDER_GROUNDING_INVALID",
+        "ERROR_PROVIDER_PAGE_DIMENSIONS_MISSING",
+        "ERROR_ANCHOR_NORMALIZATION_FAILED",
+        "ERROR_RENDER_OVERFLOW",
+        "ERROR_INPAINT_COMPLEXITY",
+        "ERROR_CONTENT_POLICY_VIOLATION",
+        "ERROR_IDEMPOTENCY_CONFLICT",
+        "ERROR_SNAPSHOT_CONFLICT",
+        "ERROR_RENDER_ALREADY_IN_PROGRESS",
+        "ERROR_ADAPTER_NORMALIZATION_FAILED"
+      ]
+    }
+  ]
+}

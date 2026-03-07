@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://textbridge.local/schemas/block.v2.schema.json",
+  "title": "BlockV2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "page", "blockType", "polygon", "boundingBox", "originalText"],
+  "properties": {
+    "id": { "type": "string" },
+    "page": { "type": "integer", "minimum": 0 },
+    "blockType": { "$ref": "common.v2.schema.json#/$defs/BlockTypeV2" },
+    "polygon": { "$ref": "common.v2.schema.json#/$defs/PolygonV2" },
+    "boundingBox": { "$ref": "common.v2.schema.json#/$defs/BoundingBoxV2" },
+    "normalizedBox": { "$ref": "common.v2.schema.json#/$defs/NormalizedBoxV2" },
+    "originalText": { "type": "string" },
+    "confidence": { "type": "number" },
+    "readingOrder": { "type": "integer" },
+    "angle": { "type": "number" },
+    "styleHints": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fontSize": { "type": "number" },
+        "fontColor": { "type": "string" },
+        "isBold": { "type": "boolean" },
+        "fontHint": { "type": ["string", "null"] },
+        "strokeHint": { "type": ["string", "null"] },
+        "shadowHint": { "type": ["string", "null"] },
+        "baseline": { "type": ["string", "null"] },
+        "direction": { "type": ["string", "null"] }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "$ref": "common.v2.schema.json#/$defs/WarningV2" }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": { "type": "string" },
+        "providerChunkId": { "type": ["string", "null"] },
+        "providerType": { "type": ["string", "null"] }
+      }
+    }
+  }
+}
