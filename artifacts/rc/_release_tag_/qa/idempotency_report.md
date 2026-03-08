@@ -1,8 +1,9 @@
 # Idempotency Semantics Report
 
 - Release tag:
-- Commit SHA:
-- Build ID:
+- commit_sha:
+- build_id:
+- runtime_profile:
 - Prepared by:
 - Approved by:
 
@@ -12,3 +13,4 @@
 - Conflict mismatch count:
 - Sample size:
 - Gate outcome (`G-04`):
+

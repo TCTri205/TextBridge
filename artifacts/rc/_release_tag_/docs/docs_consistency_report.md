@@ -1,8 +1,9 @@
 # Docs Consistency Report
 
 - Release tag:
-- Commit SHA:
-- Build ID:
+- commit_sha:
+- build_id:
+- runtime_profile:
 - Prepared by:
 - Approved by:
 
@@ -11,3 +12,4 @@
 - Drift count (state/error/warning/anchor/KPI):
 - Files checked:
 - Gate outcome (`G-02`):
+

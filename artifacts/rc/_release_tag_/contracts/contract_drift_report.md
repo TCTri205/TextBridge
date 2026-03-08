@@ -1,10 +1,10 @@
 # Contract Drift Report
 
 - Release tag:
-- Commit SHA:
-- Build ID:
+- commit_sha:
+- build_id:
+- runtime_profile:
 - Dataset version:
-- Runtime profile version:
 - Prepared by:
 - Approved by:
 
