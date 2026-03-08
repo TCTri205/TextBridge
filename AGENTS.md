@@ -47,7 +47,7 @@ gh pr create --title "<title>" --body-file .github/PULL_REQUEST_TEMPLATE.md
 7. **Hand off** - Provide context for next session
 
 **CRITICAL RULES:**
-- Do not force commit per small task/subtask; prefer story/module checkpoint cadence
+- Commit per completed leaf task/subtask when scope is isolated; still use story/module checkpoint cadence for PR closure and mandatory push flow
 - For non-checkpoint sessions, handoff must clearly state `git-deferred (checkpoint not reached)`
 - For checkpoint sessions, do not stop before successful `git push`
 - NEVER say "ready to push when you are" for checkpoint sessions - execute push flow directly

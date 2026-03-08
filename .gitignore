@@ -6,6 +6,8 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .opencode/
+.agents/
+.skill-memory/
 
 # OS/editor noise
 .DS_Store
