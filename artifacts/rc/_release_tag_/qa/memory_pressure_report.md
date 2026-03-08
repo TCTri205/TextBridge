@@ -1,9 +1,9 @@
 # Memory Pressure Report
 
 - Release tag:
-- Commit SHA:
-- Build ID:
-- Runtime profile version:
+- commit_sha:
+- build_id:
+- runtime_profile:
 - Prepared by:
 - Approved by:
 

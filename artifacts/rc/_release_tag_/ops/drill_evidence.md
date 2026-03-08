@@ -1,8 +1,9 @@
 # Drill Evidence (Backup/Restore and Key Rotation)
 
 - Release tag:
-- Commit SHA:
-- Build ID:
+- commit_sha:
+- build_id:
+- runtime_profile:
 - Prepared by:
 - Approved by:
 
@@ -17,3 +18,4 @@
 - Scope:
 - Rotation steps validated:
 - Rollback-safe verification:
+

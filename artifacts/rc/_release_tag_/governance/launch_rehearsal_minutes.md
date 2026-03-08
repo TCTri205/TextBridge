@@ -1,8 +1,9 @@
 # Launch Rehearsal Minutes
 
 - Release tag:
-- Commit SHA:
-- Build ID:
+- commit_sha:
+- build_id:
+- runtime_profile:
 - Date/time:
 - Facilitator:
 - Participants:
@@ -19,3 +20,4 @@
 - Decision readiness:
 - Gaps found:
 - Actions and owners:
+

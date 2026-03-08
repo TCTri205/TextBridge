@@ -1,8 +1,9 @@
 # Deterministic Manifest Audit
 
 - Release tag:
-- Commit SHA:
-- Build ID:
+- commit_sha:
+- build_id:
+- runtime_profile:
 - Prepared by:
 - Approved by:
 
@@ -11,3 +12,4 @@
 - Manifest completeness:
 - Missing fields count:
 - Source snapshot linkage verification:
+
