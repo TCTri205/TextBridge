@@ -82,3 +82,34 @@ def apply_status_transition(from_status: str, to_status: str) -> tuple[str, bool
     """Apply a validated transition and return synchronized status/read-only pair."""
     assert_transition_allowed(from_status, to_status)
     return to_status, derive_is_read_only(to_status)
+
+
+def assert_layout_patch_allowed(
+    current_status: str,
+    *,
+    base_snapshot_matches_current: bool,
+) -> None:
+    """Validate PATCH /layout safety guardrails."""
+    _require_valid_status(current_status)
+
+    if current_status != "DRAFT":
+        raise SnapshotLifecycleError(
+            "Layout patch rejected: snapshot is not writable "
+            f"(status='{current_status}')"
+        )
+
+    if not base_snapshot_matches_current:
+        raise SnapshotLifecycleError(
+            "Layout patch rejected: base snapshot conflict "
+            "(ERROR_SNAPSHOT_CONFLICT semantics)"
+        )
+
+
+def integrate_render_start(current_status: str) -> tuple[str, bool]:
+    """Apply lifecycle transition used by render enqueue boundary."""
+    return apply_status_transition(current_status, "LOCKED")
+
+
+def integrate_render_success(current_status: str) -> tuple[str, bool]:
+    """Apply lifecycle transition used by render completion boundary."""
+    return apply_status_transition(current_status, "ARCHIVED")
