@@ -127,6 +127,64 @@ class RenderJobInvariantTests(unittest.TestCase):
         )
         self.assertEqual(second.action, "create")
 
+    def test_terminal_job_reuses_same_scope_and_hash(self):
+        store = self.module.InMemoryRenderJobStore()
+        first = store.submit(
+            workspace_id="w1",
+            document_id="d1",
+            endpoint="/v2/render",
+            actor_id="a1",
+            idempotency_key_hash="k1",
+            request_hash="r1",
+        )
+        store.set_status(first.job.job_id, "COMPLETED")
+
+        replay = store.submit(
+            workspace_id="w1",
+            document_id="d1",
+            endpoint="/v2/render",
+            actor_id="a1",
+            idempotency_key_hash="k1",
+            request_hash="r1",
+        )
+        self.assertEqual(replay.action, "reuse")
+        self.assertEqual(replay.job.job_id, first.job.job_id)
+
+    def test_terminal_job_same_key_different_hash_rejects_conflict(self):
+        store = self.module.InMemoryRenderJobStore()
+        first = store.submit(
+            workspace_id="w1",
+            document_id="d1",
+            endpoint="/v2/render",
+            actor_id="a1",
+            idempotency_key_hash="k1",
+            request_hash="r1",
+        )
+        store.set_status(first.job.job_id, "FAILED")
+
+        conflict = store.submit(
+            workspace_id="w1",
+            document_id="d1",
+            endpoint="/v2/render",
+            actor_id="a1",
+            idempotency_key_hash="k1",
+            request_hash="r2",
+        )
+        self.assertEqual(conflict.action, "reject")
+        self.assertEqual(conflict.error_code, "ERROR_IDEMPOTENCY_CONFLICT")
+
+    def test_submit_rejects_missing_actor_identity(self):
+        store = self.module.InMemoryRenderJobStore()
+        with self.assertRaises(self.module.RenderJobInvariantError):
+            store.submit(
+                workspace_id="w1",
+                document_id="d1",
+                endpoint="/v2/render",
+                actor_id="   ",
+                idempotency_key_hash="k1",
+                request_hash="r1",
+            )
+
     def test_duplicate_active_rows_are_detected(self):
         RenderJob = self.module.RenderJob
         jobs = [
