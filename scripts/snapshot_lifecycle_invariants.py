@@ -7,6 +7,8 @@ synchronization rules used by the DB trigger contract.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 SNAPSHOT_STATUSES = ("DRAFT", "LOCKED", "ARCHIVED")
 
 READ_ONLY_BY_STATUS = {
@@ -24,6 +26,20 @@ ALLOWED_FORWARD_TRANSITIONS = {
 
 class SnapshotLifecycleError(ValueError):
     """Raised when snapshot lifecycle invariants are violated."""
+
+
+@dataclass(frozen=True)
+class SnapshotConflictDetails:
+    expected_snapshot_id: str
+    provided_base_snapshot_id: str | None
+    latest_snapshot_id: str
+
+
+@dataclass(frozen=True)
+class LayoutPatchDecision:
+    action: str
+    base_snapshot_id_for_new_draft: str | None = None
+    conflict: SnapshotConflictDetails | None = None
 
 
 def _require_valid_status(status: str) -> None:
@@ -103,6 +119,46 @@ def assert_layout_patch_allowed(
             "Layout patch rejected: base snapshot conflict "
             "(ERROR_SNAPSHOT_CONFLICT semantics)"
         )
+
+
+def evaluate_layout_patch(
+    *,
+    current_status: str,
+    current_snapshot_id: str,
+    provided_base_snapshot_id: str | None,
+) -> LayoutPatchDecision:
+    """Evaluate stale-write guard semantics for PATCH /layout."""
+    _require_valid_status(current_status)
+    expected = current_snapshot_id.strip()
+    if not expected:
+        raise SnapshotLifecycleError("current_snapshot_id must be non-empty")
+
+    provided = (
+        provided_base_snapshot_id.strip()
+        if isinstance(provided_base_snapshot_id, str)
+        else None
+    )
+
+    if current_status != "DRAFT":
+        raise SnapshotLifecycleError(
+            "Layout patch rejected: snapshot is not writable "
+            f"(status='{current_status}')"
+        )
+
+    if provided != expected:
+        return LayoutPatchDecision(
+            action="reject",
+            conflict=SnapshotConflictDetails(
+                expected_snapshot_id=expected,
+                provided_base_snapshot_id=provided,
+                latest_snapshot_id=expected,
+            ),
+        )
+
+    return LayoutPatchDecision(
+        action="create",
+        base_snapshot_id_for_new_draft=expected,
+    )
 
 
 def integrate_render_start(current_status: str) -> tuple[str, bool]:

@@ -80,6 +80,54 @@ class SnapshotLifecycleInvariantTests(unittest.TestCase):
                 "DRAFT", base_snapshot_matches_current=False
             )
 
+    def test_evaluate_layout_patch_allows_create_when_base_matches(self):
+        decision = self.module.evaluate_layout_patch(
+            current_status="DRAFT",
+            current_snapshot_id="snap_001",
+            provided_base_snapshot_id="snap_001",
+        )
+        self.assertEqual(decision.action, "create")
+        self.assertEqual(decision.base_snapshot_id_for_new_draft, "snap_001")
+        self.assertIsNone(decision.conflict)
+
+    def test_evaluate_layout_patch_rejects_stale_with_conflict_payload(self):
+        decision = self.module.evaluate_layout_patch(
+            current_status="DRAFT",
+            current_snapshot_id="snap_latest",
+            provided_base_snapshot_id="snap_old",
+        )
+        self.assertEqual(decision.action, "reject")
+        self.assertIsNotNone(decision.conflict)
+        self.assertEqual(decision.conflict.expected_snapshot_id, "snap_latest")
+        self.assertEqual(decision.conflict.provided_base_snapshot_id, "snap_old")
+        self.assertEqual(decision.conflict.latest_snapshot_id, "snap_latest")
+
+    def test_evaluate_layout_patch_treats_missing_base_as_conflict(self):
+        decision = self.module.evaluate_layout_patch(
+            current_status="DRAFT",
+            current_snapshot_id="snap_002",
+            provided_base_snapshot_id=None,
+        )
+        self.assertEqual(decision.action, "reject")
+        self.assertIsNotNone(decision.conflict)
+        self.assertIsNone(decision.conflict.provided_base_snapshot_id)
+
+    def test_evaluate_layout_patch_requires_writable_status(self):
+        with self.assertRaises(self.module.SnapshotLifecycleError):
+            self.module.evaluate_layout_patch(
+                current_status="LOCKED",
+                current_snapshot_id="snap_003",
+                provided_base_snapshot_id="snap_003",
+            )
+
+    def test_evaluate_layout_patch_requires_non_empty_current_snapshot(self):
+        with self.assertRaises(self.module.SnapshotLifecycleError):
+            self.module.evaluate_layout_patch(
+                current_status="DRAFT",
+                current_snapshot_id="   ",
+                provided_base_snapshot_id="snap_004",
+            )
+
     def test_render_integration_helpers_follow_forward_path(self):
         status, is_read_only = self.module.integrate_render_start("DRAFT")
         self.assertEqual(status, "LOCKED")
