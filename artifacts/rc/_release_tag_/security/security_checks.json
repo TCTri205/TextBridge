@@ -1,0 +1,32 @@
+{
+  "generated_at": "2026-03-08T07:28:20.192000+00:00",
+  "status": "pass",
+  "critical_findings_open": 0,
+  "checks": [
+    {
+      "name": "secret_scan",
+      "status": "pass",
+      "summary": "No critical secret findings",
+      "critical_count": 0
+    },
+    {
+      "name": "sca_readiness",
+      "status": "pass",
+      "summary": "Manifest surface detected (1 files): .opencode/package.json",
+      "critical_count": 0
+    },
+    {
+      "name": "license_readiness",
+      "status": "pass",
+      "summary": "Dependency matrix includes pinned dependency baselines for license scope mapping.",
+      "critical_count": 0
+    }
+  ],
+  "findings": [],
+  "artifact_pointers": {
+    "security_checks_md": "artifacts/rc/_release_tag_/security/security_checks.md",
+    "security_checks_json": "artifacts/rc/_release_tag_/security/security_checks.json",
+    "webhook_security_report": "artifacts/rc/_release_tag_/security/webhook_security_report.md",
+    "log_redaction_report": "artifacts/rc/_release_tag_/security/security_checks.md"
+  }
+}
