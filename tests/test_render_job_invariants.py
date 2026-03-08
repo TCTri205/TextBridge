@@ -1,0 +1,205 @@
+import importlib.util
+import pathlib
+import sys
+import threading
+import unittest
+
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+def load_module(module_name: str, file_path: pathlib.Path):
+    spec = importlib.util.spec_from_file_location(module_name, file_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Unable to load module from {file_path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+class RenderJobInvariantTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.module = load_module(
+            "render_job_invariants", ROOT / "scripts" / "render_job_invariants.py"
+        )
+
+    def test_create_job_when_no_active_job_exists(self):
+        store = self.module.InMemoryRenderJobStore()
+        decision = store.submit(
+            workspace_id="w1",
+            document_id="d1",
+            endpoint="/v2/render",
+            actor_id="a1",
+            idempotency_key_hash="k1",
+            request_hash="r1",
+        )
+        self.assertEqual(decision.action, "create")
+        self.assertIsNotNone(decision.job)
+
+    def test_same_scope_and_hash_reuses_active_job(self):
+        store = self.module.InMemoryRenderJobStore()
+        first = store.submit(
+            workspace_id="w1",
+            document_id="d1",
+            endpoint="/v2/render",
+            actor_id="a1",
+            idempotency_key_hash="k1",
+            request_hash="r1",
+        )
+        second = store.submit(
+            workspace_id="w1",
+            document_id="d1",
+            endpoint="/v2/render",
+            actor_id="a1",
+            idempotency_key_hash="k1",
+            request_hash="r1",
+        )
+
+        self.assertEqual(first.action, "create")
+        self.assertEqual(second.action, "reuse")
+        self.assertEqual(first.job.job_id, second.job.job_id)
+
+    def test_same_scope_different_hash_rejects_with_conflict(self):
+        store = self.module.InMemoryRenderJobStore()
+        store.submit(
+            workspace_id="w1",
+            document_id="d1",
+            endpoint="/v2/render",
+            actor_id="a1",
+            idempotency_key_hash="k1",
+            request_hash="r1",
+        )
+
+        conflict = store.submit(
+            workspace_id="w1",
+            document_id="d1",
+            endpoint="/v2/render",
+            actor_id="a1",
+            idempotency_key_hash="k1",
+            request_hash="r2",
+        )
+        self.assertEqual(conflict.action, "reject")
+        self.assertEqual(conflict.error_code, "ERROR_IDEMPOTENCY_CONFLICT")
+
+    def test_active_job_same_document_different_scope_rejects_in_progress(self):
+        store = self.module.InMemoryRenderJobStore()
+        store.submit(
+            workspace_id="w1",
+            document_id="d1",
+            endpoint="/v2/render",
+            actor_id="a1",
+            idempotency_key_hash="k1",
+            request_hash="r1",
+        )
+
+        blocked = store.submit(
+            workspace_id="w2",
+            document_id="d1",
+            endpoint="/v2/render",
+            actor_id="a2",
+            idempotency_key_hash="k2",
+            request_hash="r2",
+        )
+        self.assertEqual(blocked.action, "reject")
+        self.assertEqual(blocked.error_code, "ERROR_RENDER_ALREADY_IN_PROGRESS")
+
+    def test_terminal_status_allows_new_create(self):
+        store = self.module.InMemoryRenderJobStore()
+        first = store.submit(
+            workspace_id="w1",
+            document_id="d1",
+            endpoint="/v2/render",
+            actor_id="a1",
+            idempotency_key_hash="k1",
+            request_hash="r1",
+        )
+        store.set_status(first.job.job_id, "COMPLETED")
+
+        second = store.submit(
+            workspace_id="w1",
+            document_id="d1",
+            endpoint="/v2/render",
+            actor_id="a1",
+            idempotency_key_hash="k2",
+            request_hash="r2",
+        )
+        self.assertEqual(second.action, "create")
+
+    def test_duplicate_active_rows_are_detected(self):
+        RenderJob = self.module.RenderJob
+        jobs = [
+            RenderJob("job-1", "w", "d", "/v2/render", "a", "k1", "r1", "PENDING"),
+            RenderJob("job-2", "w", "d", "/v2/render", "a", "k2", "r2", "RUNNING"),
+        ]
+        with self.assertRaises(self.module.RenderJobInvariantError):
+            self.module.assert_single_active_job_per_document(jobs)
+
+    def test_contention_parallel_submits_keep_single_active_job(self):
+        store = self.module.InMemoryRenderJobStore()
+        barrier = threading.Barrier(12)
+        decisions: list = []
+
+        def worker() -> None:
+            barrier.wait()
+            decision = store.submit(
+                workspace_id="w1",
+                document_id="d1",
+                endpoint="/v2/render",
+                actor_id="a1",
+                idempotency_key_hash="k1",
+                request_hash="r1",
+            )
+            decisions.append(decision)
+
+        threads = [threading.Thread(target=worker) for _ in range(12)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+        jobs = store.list_jobs()
+        active_count = self.module.count_active_jobs_by_document(jobs).get("d1", 0)
+        self.assertEqual(active_count, 1)
+        self.assertEqual(len(jobs), 1)
+
+        actions = sorted(decision.action for decision in decisions)
+        self.assertEqual(actions.count("create"), 1)
+        self.assertEqual(actions.count("reuse"), 11)
+
+    def test_contention_mixed_requests_never_create_duplicate_active_rows(self):
+        store = self.module.InMemoryRenderJobStore()
+        barrier = threading.Barrier(16)
+        decisions: list = []
+
+        def worker(i: int) -> None:
+            barrier.wait()
+            decision = store.submit(
+                workspace_id="w1",
+                document_id="d1",
+                endpoint="/v2/render",
+                actor_id="a1",
+                idempotency_key_hash="k1" if i % 2 == 0 else "k2",
+                request_hash="r1" if i < 8 else "r2",
+            )
+            decisions.append(decision)
+
+        threads = [threading.Thread(target=worker, args=(i,)) for i in range(16)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+        jobs = store.list_jobs()
+        self.module.assert_single_active_job_per_document(jobs)
+        self.assertEqual(len(jobs), 1)
+
+        creates = [d for d in decisions if d.action == "create"]
+        rejects = [d for d in decisions if d.action == "reject"]
+        self.assertEqual(len(creates), 1)
+        self.assertGreaterEqual(len(rejects), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
