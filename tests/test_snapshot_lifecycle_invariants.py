@@ -65,6 +65,33 @@ class SnapshotLifecycleInvariantTests(unittest.TestCase):
         self.assertEqual(status, "LOCKED")
         self.assertTrue(is_read_only)
 
+    def test_layout_patch_requires_draft_and_base_match(self):
+        self.module.assert_layout_patch_allowed(
+            "DRAFT", base_snapshot_matches_current=True
+        )
+
+        with self.assertRaises(self.module.SnapshotLifecycleError):
+            self.module.assert_layout_patch_allowed(
+                "LOCKED", base_snapshot_matches_current=True
+            )
+
+        with self.assertRaises(self.module.SnapshotLifecycleError):
+            self.module.assert_layout_patch_allowed(
+                "DRAFT", base_snapshot_matches_current=False
+            )
+
+    def test_render_integration_helpers_follow_forward_path(self):
+        status, is_read_only = self.module.integrate_render_start("DRAFT")
+        self.assertEqual(status, "LOCKED")
+        self.assertTrue(is_read_only)
+
+        status, is_read_only = self.module.integrate_render_success("LOCKED")
+        self.assertEqual(status, "ARCHIVED")
+        self.assertTrue(is_read_only)
+
+        with self.assertRaises(self.module.SnapshotLifecycleError):
+            self.module.integrate_render_success("DRAFT")
+
     def test_unknown_status_is_rejected(self):
         with self.assertRaises(self.module.SnapshotLifecycleError):
             self.module.derive_is_read_only("UNKNOWN")
