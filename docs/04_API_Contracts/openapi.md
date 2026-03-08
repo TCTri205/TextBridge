@@ -275,9 +275,9 @@ Các cảnh báo có thể xuất hiện tại các trường `layout.warnings`,
 4. Nếu document đã có active job và request mới không thuộc idempotent replay hợp lệ -> trả `ERROR_RENDER_ALREADY_IN_PROGRESS`.
 5. Bản ghi ở trạng thái `ARCHIVED` là bất biến (immutable); trạng thái là nguồn chuẩn và `is_read_only` phải đồng bộ theo policy vòng đời.
 6. Idempotency ở tầng API không thay thế cho yêu cầu deterministic của pipeline; tiêu chí deterministic của pipeline được kiểm theo QA gates.
-7. Scope idempotency bắt buộc: `workspace + endpoint + actor + request_hash`; cùng key nhưng khác scope được coi là request khác.
-8. Cùng `Idempotency-Key` và cùng `request_hash` trong cùng scope phải trả cùng `jobId`.
-9. Cùng `Idempotency-Key` nhưng khác `request_hash` trong cùng scope phải trả `ERROR_IDEMPOTENCY_CONFLICT`.
+7. Scope replay canonical bắt buộc: `workspace + endpoint + actor + request_hash`; cùng key nhưng khác scope được coi là request khác.
+8. Trong cùng tenant scope (`workspace + endpoint + actor`), cặp (`Idempotency-Key`, `request_hash`) là source-of-truth cho replay outcome và phải trả cùng `jobId`.
+9. Trong cùng tenant scope, reuse cùng `Idempotency-Key` với `request_hash` khác phải trả `ERROR_IDEMPOTENCY_CONFLICT` (key-reuse conflict).
 10. Cam kết idempotency ở đây là cam kết **idempotent creation outcome** cho API; không phải cam kết exactly-once transport ở tầng queue/network.
 
 ## 6.1 Layout Patch Conflict Rules (Quy tắc conflict cho patch layout)

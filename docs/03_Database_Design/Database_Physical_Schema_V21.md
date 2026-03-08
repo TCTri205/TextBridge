@@ -432,14 +432,15 @@ Idempotency scope note:
 
 - Canonical business scope remains `workspace + endpoint + actor + request_hash`.
 - DB persists both `request_hash` and `idempotency_key_hash`.
-- `idempotency_key_hash` uniqueness enforces key reuse conflict detection.
-- `request_hash` index supports replay lookups and forensic checks by canonical scope.
+- `request_hash` uniqueness in tenant scope (`workspace_id + endpoint + actor_id + request_hash`) is the replay source of truth.
+- `idempotency_key_hash` uniqueness in tenant scope (`workspace_id + endpoint + actor_id + idempotency_key_hash`) enforces key-reuse conflict detection.
+- `request_hash` and `idempotency_key_hash` are not interchangeable; conflict/replay logic must evaluate both.
 
 ---
 
 ## 6. Retention Baseline (Operational)
 
-- 7 years: archived snapshots, block revisions, render job metadata, transition audits, webhook delivery metadata.
+- 7 years: archived snapshots, block revisions, render job metadata, transition audits, webhook delivery lifecycle metadata.
 - 30-90 days: provider raw payload objects (pointer target), cache artifacts, temporary debug artifacts.
 - Webhook attempts: 30-90 days, redacted response payload only.
 

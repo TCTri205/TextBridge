@@ -190,6 +190,7 @@ TextBridge V2.1 sử dụng 3 lớp schema:
 - `baseSnapshotId` là bắt buộc để chặn stale overwrite trong trường hợp multi-tab hoặc session cũ.
 - Backend chỉ chấp nhận patch khi `baseSnapshotId` trùng snapshot draft hiện tại của document.
 - Nếu không khớp, trả `ERROR_SNAPSHOT_CONFLICT` và không tạo snapshot mới.
+- Khi patch hợp lệ và tạo snapshot mới, `baseSnapshotId` được lưu làm parent pointer trong chain chỉnh sửa; điều này không thay đổi vai trò precondition token ở API boundary.
 
 ### D. `PatchBlocksRequestV2`
 
@@ -318,6 +319,7 @@ TextBridge V2.1 sử dụng 3 lớp schema:
 - Dữ liệu `worker_lease_token`, retry-internal traces, và pressure flags chi tiết là internal-only; API công khai chỉ expose metadata an toàn ở mức cần thiết.
 - `operatorMetadata` là projection theo quyền: chỉ trả khi caller có role `OPERATOR`; response cho role thông thường có thể không có trường này.
 - `operatorMetadata` chỉ chứa telemetry-safe summary; không chứa raw provider payload, lease token, khóa bí mật, hoặc dữ liệu có thể bypass policy.
+- Machine-readable contracts (`openapi.v2.1.full.yaml`, JSON Schema bundle) phải khai báo `operatorMetadata` là optional field của `RenderJobV2` để tránh drift với prose/FE typing.
 
 ### G. `ErrorResponseV2`
 
@@ -423,8 +425,8 @@ TextBridge V2.1 sử dụng 3 lớp schema:
 ## 4.1 Deterministic and Security Extensions (Mở rộng tất định và bảo mật cho MVP)
 
 1. `webhookUrl` nếu được cung cấp phải được xác minh ở tầng callback bằng HMAC signature và timestamp window.
-2. `domainProfile` là trường bắt buộc cho benchmark/release workloads; nếu thiếu, backend phải gán mặc định theo classification policy nội bộ và ghi vào `deterministicManifest`.
-3. Idempotency phải được áp dụng theo scope nghiệp vụ (`workspace/actor/endpoint/request_hash`), không chỉ theo raw key.
+2. `domainProfile` là trường bắt buộc ở API boundary cho mọi `RenderRequestV2`; backend không nhận request thiếu trường này.
+3. Idempotency phải được áp dụng theo scope nghiệp vụ (`workspace/actor/endpoint/request_hash`) cho replay outcome, đồng thời dùng `idempotency_key_hash` để phát hiện key-reuse conflict trong cùng scope.
 4. Ownership của job phải được bảo vệ bằng lease fencing (`worker_lease_token`, `claim_version`) ở tầng backend; stale worker không được ghi terminal state.
 5. Các tín hiệu `memory_pressure` và `budget_pressure` là telemetry nội bộ MVP; không định nghĩa thành mã lỗi public mới trong schema hiện tại.
 6. Webhook delivery attempts phải có `deliveryId` + `attemptNo` để receiver và backend đều có thể truy vết idempotent callback handling.

@@ -147,8 +147,9 @@
 - Ràng buộc kiểm tra `documents.status` chỉ nhận các enum canonical; transition bất hợp lệ phải bị chặn bằng trigger hoặc transition function tập trung.
 - Ràng buộc duy nhất (Unique) cho `document_layout_snapshots(document_id, version)`.
 - Chỉ mục duy nhất có điều kiện (Partial unique index): Đảm bảo tối đa 1 công việc kết xuất ở trạng thái `PENDING` hoặc `RUNNING` cho mỗi `document_id` trong cùng thời điểm orchestration.
-- Ràng buộc idempotency cho render: unique theo phạm vi `workspace_id + endpoint + actor_id + idempotency_key_hash`.
-- Ghi chú chuẩn hóa thuật ngữ: biểu diễn DB-level `workspace_id + endpoint + actor_id + idempotency_key_hash` là ánh xạ vật lý của business scope canonical `workspace + endpoint + actor + request_hash`.
+- Nguồn chuẩn replay canonical: `workspace_id + endpoint + actor_id + request_hash`.
+- Nguồn chuẩn key-reuse conflict detection: `workspace_id + endpoint + actor_id + idempotency_key_hash`.
+- Ghi chú chuẩn hóa thuật ngữ: `request_hash` không đồng nghĩa với `idempotency_key_hash`; cả hai phải được lưu và kiểm theo mục đích khác nhau để tránh drift semantics.
 - `actor_id` ở DB-level phải ánh xạ từ authenticated principal cuối cùng của API boundary; service actor nội bộ phải được materialize bằng principal riêng, không để `NULL` mơ hồ trong scope idempotency.
 - Ràng buộc duy nhất cho ingestion dedupe có ngữ cảnh xử lý: `extraction_ingestions(document_id, payload_hash, adapter_version)`.
 - Trigger ngăn chặn cập nhật/xóa dựa trên `status` (nguồn chuẩn), đồng thời đồng bộ `is_read_only` theo invariant.
@@ -202,10 +203,17 @@ ON render_jobs (document_id)
 WHERE status IN ('PENDING', 'RUNNING');
 ```
 
-2. Idempotency scope uniqueness:
+2. Canonical replay uniqueness:
 
 ```sql
-CREATE UNIQUE INDEX uq_render_jobs_idempotency_scope
+CREATE UNIQUE INDEX uq_render_jobs_replay_scope
+ON render_jobs (workspace_id, endpoint, actor_id, request_hash);
+```
+
+2b. Key-reuse conflict detection uniqueness:
+
+```sql
+CREATE UNIQUE INDEX uq_render_jobs_idempotency_key_scope
 ON render_jobs (workspace_id, endpoint, actor_id, idempotency_key_hash);
 ```
 
@@ -289,7 +297,7 @@ ON webhook_delivery_attempts (delivery_id, attempt_no);
 - Lịch sử chỉnh sửa khối (block revisions).
 - Siêu dữ liệu của công việc kết xuất (render job metadata).
 - Nhật ký chuyển đổi và kiểm thử (transition/audit logs).
-- Metadata webhook deliveries và attempt logs.
+- Metadata webhook deliveries (`delivery_id`, `event_type`, `job_id`, `status`, `delivered_at`, `dead_lettered_at`, `signature_version`).
 
 ### Các tạo tác vận hành (Lưu trữ 30-90 ngày)
 
@@ -299,7 +307,7 @@ ON webhook_delivery_attempts (delivery_id, attempt_no);
 
 **Chi tiết retention cho webhook delivery artifacts (MVP bắt buộc)**:
 
-- `webhook_deliveries`: giữ tối thiểu 90 ngày để phục vụ điều tra callback failures.
+- `webhook_deliveries`: metadata lifecycle giữ 7 năm theo chuỗi audit; payload/debug fields chi tiết chỉ giữ tối thiểu 90 ngày.
 - `webhook_delivery_attempts`: giữ 30-90 ngày tùy khối lượng; response body chỉ lưu bản redacted.
 - Bản ghi `DEAD_LETTER` không được xóa trước khi có audit export hoặc hết retention window.
 

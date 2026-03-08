@@ -53,6 +53,8 @@ Tham chieu de giu nhat quan implementation-plan va RC evidence:
 
 Moc diem ap dung cho tat ca 5 tru cot:
 
+- Quy uoc cham diem: cho phep buoc `0.5` tren thang `1..5` de phan anh muc readiness trung gian nhung van giu gate discipline.
+
 - Diem `5`: Tat ca gate lien quan tru cot `Pass`, khong con high risk open, evidence day du va du human sign-off.
 - Diem `4`: Tat ca hard-blocker gate lien quan tru cot `Pass`; co toi da 1 non-blocker `Pass with note` da co action item <= 7 ngay.
 - Diem `3`: Khong co hard-blocker fail nhung con >= 1 high risk `Amber` da co owner + due date + guardrail tam thoi.

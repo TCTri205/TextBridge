@@ -84,6 +84,7 @@
 
 - Không có hạng mục nào dưới `3.5/5`.
 - Điểm trung bình toàn scorecard phải đạt `>= 4.2/5`.
+- Quy ước chấm điểm: cho phép bước `0.5` trên thang `1..5` để scorecard phản ánh mức độ readiness trung gian.
 
 ---
 

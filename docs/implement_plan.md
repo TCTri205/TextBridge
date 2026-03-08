@@ -891,21 +891,21 @@ Gate planning pass/fail truoc Sprint Planning close:
 
 Tong story points theo mapping section 5.1.1 de phuc vu planning review:
 
-| Sprint | Tong SP | So stories |
-| :-- | :-- | :-- |
-| S0 | 16 | 5 |
-| S1 | 23 | 5 |
-| S2 | 20 | 4 |
-| S3 | 19 | 5 |
-| S4 | 18 | 3 |
-| S5 | 27 | 8 |
-| S6 | 38 | 8 |
-| S7 | 33 | 8 |
-| S8 | 26 | 6 |
-| S9 | 30 | 8 |
-| S10 | 31 | 7 |
-| S11 | 36 | 7 |
-| S12 | 27 | 7 |
+| Sprint | Planned must-have SP | Planned stretch SP | Capacity cap SP | So stories |
+| :-- | :-- | :-- | :-- | :-- |
+| S0 | 14 | 2 | 16 | 5 |
+| S1 | 16 | 4 | 16 | 5 |
+| S2 | 16 | 4 | 16 | 4 |
+| S3 | TBD by velocity rule | TBD by velocity rule | `max_commit_sp` | 5 |
+| S4 | TBD by velocity rule | TBD by velocity rule | `max_commit_sp` | 3 |
+| S5 | TBD by velocity rule | TBD by velocity rule | `max_commit_sp` | 8 |
+| S6 | TBD by velocity rule | TBD by velocity rule | `max_commit_sp` | 8 |
+| S7 | TBD by velocity rule | TBD by velocity rule | `max_commit_sp` | 8 |
+| S8 | TBD by velocity rule | TBD by velocity rule | `max_commit_sp` | 6 |
+| S9 | TBD by velocity rule | TBD by velocity rule | `max_commit_sp` | 8 |
+| S10 | TBD by velocity rule | TBD by velocity rule | `max_commit_sp` | 7 |
+| S11 | TBD by velocity rule | TBD by velocity rule | `max_commit_sp` | 7 |
+| S12 | TBD by velocity rule | TBD by velocity rule | `max_commit_sp` | 7 |
 
 Operating rule:
 
@@ -940,13 +940,13 @@ Operating rule:
 - Target stories: E2-S6, E2-S7, E2-S8, E2-S9, E3-S1.
 - Target gates: G-01 baseline prep, release operability cho data lifecycle.
 
-### S4 - Deterministic render slice
+### S4 - API safety and intake slice
 
 - Sprint Goal: auth/workspace + snapshot conflict-safe API + upload intake contract.
 - Target stories: E3-S2, E3-S6, E3-S14.
 - Target gates: G-06 prep readiness.
 
-### S5 - FE safety slice
+### S5 - API orchestration completion slice
 
 - Sprint Goal: API orchestration completion cho callback/retry/protection baseline.
 - Target stories: E3-S3, E3-S4, E3-S5, E3-S7, E3-S8, E3-S9, E3-S10, E3-S11.
@@ -1218,6 +1218,8 @@ Operating note:
 Tham chieu scoring model va readiness authority: [MVP_Readiness_Assessment.md](09_Execution_Governance/MVP_Readiness_Assessment.md), [Gate_Definitions_and_PassFail_Policy.md](09_Execution_Governance/Gate_Definitions_and_PassFail_Policy.md), [RC_Evidence_Pack_Template.md](09_Execution_Governance/RC_Evidence_Pack_Template.md).
 
 Tru cot scorecard (5 tru cot, moi tru cot thang diem 1..5):
+
+Quy uoc cham diem: cho phep buoc `0.5` tren thang `1..5` (vi du: `3.5`, `4.5`) de khop nguong release scorecard.
 
 1. Contract and data safety.
 2. Worker determinism and rendering safety.

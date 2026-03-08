@@ -253,6 +253,10 @@ paths:
       responses:
         '200':
           description: Render job detail
+          headers:
+            Retry-After:
+              description: Polling hint in seconds when server applies backpressure.
+              schema: { type: integer, minimum: 1 }
           content:
             application/json:
               schema:
@@ -532,6 +536,37 @@ components:
         algoVersion: { type: string }
         domainProfile: { $ref: '#/components/schemas/DomainProfileV2' }
         runtimeFingerprint: { type: string }
+    OperatorMetadataV2:
+      type: object
+      additionalProperties: false
+      properties:
+        validatorReportSummary:
+          type: object
+          additionalProperties: false
+          required: [missingAnchorsCount, duplicateAnchorsCount, orphanAnchorsCount]
+          properties:
+            missingAnchorsCount: { type: integer, minimum: 0 }
+            duplicateAnchorsCount: { type: integer, minimum: 0 }
+            orphanAnchorsCount: { type: integer, minimum: 0 }
+        deterministicManifestSummary:
+          type: object
+          additionalProperties: false
+          required: [layoutPolicyVersion, inpaintPolicyVersion, renderPolicyVersion, algoVersion, runtimeFingerprint]
+          properties:
+            layoutPolicyVersion: { type: string }
+            inpaintPolicyVersion: { type: string }
+            renderPolicyVersion: { type: string }
+            algoVersion: { type: string }
+            runtimeFingerprint: { type: string }
+        telemetrySafeDiagnostics:
+          type: object
+          additionalProperties: false
+          properties:
+            budgetPressure: { type: boolean }
+            memoryPressure: { type: boolean }
+            queuePressureClass:
+              type: string
+              enum: [normal, elevated, critical]
     RenderJobV2:
       type: object
       additionalProperties: false
@@ -550,6 +585,7 @@ components:
         fallbackApplied: { type: boolean }
         fallbackReason: { type: [string, 'null'] }
         deterministicManifest: { $ref: '#/components/schemas/DeterministicManifestV2' }
+        operatorMetadata: { $ref: '#/components/schemas/OperatorMetadataV2' }
         error: { $ref: '#/components/schemas/ErrorObjectV2' }
     UploadUrlRequestV2:
       type: object

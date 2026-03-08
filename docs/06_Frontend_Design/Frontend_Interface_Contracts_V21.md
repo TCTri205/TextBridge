@@ -393,6 +393,10 @@ export interface RequestContextHeadersV2 {
   'X-Workspace-Id': string;
   'Idempotency-Key'?: string;
 }
+
+export interface RenderRequestHeadersV2 extends RequestContextHeadersV2 {
+  'Idempotency-Key': string;
+}
 ```
 
 ---
@@ -495,7 +499,7 @@ When `PATCH /layout` returns `ERROR_SNAPSHOT_CONFLICT`, frontend must:
 
 | API DTO source | Editor state target |
 | :-- | :-- |
-| `layout.snapshotId` | `currentSnapshotId`, `baseSnapshotId` |
+| `layout.snapshotId` | `currentSnapshotId`, `baseSnapshotId` (seed value for next PATCH precondition token) |
 | `layout.markdown` | `serverMarkdown` and initial `layoutMarkdown` |
 | `layout.status` | `snapshotStatus` |
 | `layout.mappingReport` | `mappingReport` |

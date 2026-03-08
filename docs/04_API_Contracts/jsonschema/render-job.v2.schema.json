@@ -20,6 +20,7 @@
     "fallbackApplied": { "type": "boolean" },
     "fallbackReason": { "type": ["string", "null"] },
     "deterministicManifest": { "$ref": "common.v2.schema.json#/$defs/DeterministicManifestV2" },
+    "operatorMetadata": { "$ref": "common.v2.schema.json#/$defs/OperatorMetadataV2" },
     "error": { "$ref": "common.v2.schema.json#/$defs/ErrorObjectV2" }
   }
 }

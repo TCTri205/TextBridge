@@ -92,7 +92,7 @@ Quy tắc diễn giải chi tiết theo quyết định kiến trúc: [MVP_Harde
 | Phase | Goal | Deliverable |
 | :--- | :--- | :--- |
 | P1 Core | Ship MVP baseline | 4-stage + validator + canonical contracts |
-| P2 Stability | Reduce production risk | cache tuning, retry hardening, determinism checks by business semantics |
+| P2 Stability | Reduce production risk post-MVP baseline | cache tuning, operability hardening khong release-critical, va optimization theo telemetry |
 | P3 Quality+ | Increase visual realism | optional style fidelity upgrades post-MVP |
 
 **Bổ sung khóa phạm vi phát hành an toàn (release-safety scope lock)**:
