@@ -1,13 +1,23 @@
-# Security Checks Summary
+# Security Checks Report
 
 - Release tag:
-- Commit SHA:
-- Build ID:
-- Prepared by:
-- Approved by:
+- commit_sha:
+- build_id:
+- runtime_profile:
+- Generated at: 2026-03-08T07:28:20.192000+00:00
+- Scope: secret scan + SCA/license readiness
+- Result: PASS
+- critical_findings_open: 0
 
-## Security summary
+## Check Outcomes
 
-- Webhook anti-replay verification:
-- Signature verification negative tests:
-- Log redaction checks:
+| Check | Status | Summary |
+| :-- | :-- | :-- |
+| `secret_scan` | `pass` | No critical secret findings |
+| `sca_readiness` | `pass` | Manifest surface detected (1 files): .opencode/package.json |
+| `license_readiness` | `pass` | Dependency matrix includes pinned dependency baselines for license scope mapping. |
+
+## Secret Findings
+
+- None
+
