@@ -1,8 +1,9 @@
 # Benchmark Variance and Soak Stability Report
 
 - Release tag:
-- Commit SHA:
-- Build ID:
+- commit_sha:
+- build_id:
+- runtime_profile:
 - Prepared by:
 - Approved by:
 
@@ -18,3 +19,4 @@
 - failed_jobs_rate:
 - retry trend:
 - incident trend:
+

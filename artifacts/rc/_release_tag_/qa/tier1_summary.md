@@ -1,8 +1,9 @@
 # Tier-1 Test Summary
 
 - Release tag:
-- Commit SHA:
-- Build ID:
+- commit_sha:
+- build_id:
+- runtime_profile:
 - Dataset version:
 - Prepared by:
 - Approved by:

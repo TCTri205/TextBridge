@@ -34,8 +34,9 @@ EXPECTED_FILES = [
 
 REQUIRED_METADATA = [
     "Release tag:",
-    "Commit SHA:",
-    "Build ID:",
+    "commit_sha:",
+    "build_id:",
+    "runtime_profile:",
 ]
 
 

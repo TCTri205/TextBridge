@@ -1,8 +1,9 @@
 # Webhook Security Report
 
 - Release tag:
-- Commit SHA:
-- Build ID:
+- commit_sha:
+- build_id:
+- runtime_profile:
 - Prepared by:
 - Approved by:
 
@@ -12,3 +13,4 @@
 - Replay bypass count:
 - Anti-replay window validation (`5` min, `+-90s` skew):
 - Gate outcome (`G-11`):
+

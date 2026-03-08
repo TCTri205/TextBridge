@@ -1,8 +1,9 @@
 # Incident Runbook Pack and On-call Checklist
 
 - Release tag:
-- Commit SHA:
-- Build ID:
+- commit_sha:
+- build_id:
+- runtime_profile:
 - Prepared by:
 - Approved by:
 
@@ -19,3 +20,4 @@
 - Escalation path verified
 - Rollback command path verified
 - Communication templates verified
+
