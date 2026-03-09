@@ -1,0 +1,23 @@
+{
+  "documentId": "doc_002",
+  "blocks": [
+    {
+      "id": "block_text_001",
+      "page": 1,
+      "blockType": "TEXT",
+      "polygon": [[10, 10], [90, 10], [90, 40], [10, 40]],
+      "boundingBox": { "x": 10, "y": 10, "w": 80, "h": 30 },
+      "originalText": "Editable text"
+    },
+    {
+      "id": "block_figure_001",
+      "page": 2,
+      "blockType": "FIGURE",
+      "polygon": [[20, 20], [120, 20], [120, 120], [20, 120]],
+      "boundingBox": { "x": 20, "y": 20, "w": 100, "h": 100 },
+      "originalText": "Figure caption"
+    }
+  ],
+  "totalPages": 5,
+  "loadedPageRange": { "from": 1, "to": 2 }
+}

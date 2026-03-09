@@ -74,7 +74,9 @@ def main() -> int:
         ("document-history.v2.schema.json", "valid_document_history.json", True),
         ("document-history.v2.schema.json", "invalid_document_history_bad_snapshot_status.json", False),
         ("blocks-data.v2.schema.json", "valid_blocks_data.json", True),
+        ("blocks-data.v2.schema.json", "valid_blocks_data_windowed.json", True),
         ("blocks-data.v2.schema.json", "invalid_blocks_data_missing_block_id.json", False),
+        ("blocks-data.v2.schema.json", "invalid_blocks_data_with_editable_flag.json", False),
         ("error-response.v2.schema.json", "valid_error_snapshot_conflict.json", True),
         ("error-response.v2.schema.json", "invalid_error_unknown_code.json", False),
     ]
