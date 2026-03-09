@@ -1,0 +1,166 @@
+{
+  "story_ref": "E2-S8",
+  "issue_id": "TextBridge-urf.3.8.2",
+  "release_stage": "rc",
+  "owner": "DBA-Data Lead",
+  "sampling_cadence_seconds": 300,
+  "labels": {
+    "service": "textbridge-db",
+    "environment": "rc",
+    "db_role": "primary",
+    "story_ref": "E2-S8"
+  },
+  "low_cardinality_policy": {
+    "allowed_labels": [
+      "service",
+      "environment",
+      "db_role",
+      "story_ref",
+      "severity",
+      "metric_family"
+    ],
+    "forbidden_labels": [
+      "document_id",
+      "snapshot_id",
+      "block_id",
+      "job_id"
+    ]
+  },
+  "rules": [
+    {
+      "alert": "TBIndexRebuildLagWarning",
+      "query_id": "rc_critical_index_validity",
+      "metric_family": "index_health",
+      "severity": "warning",
+      "condition": "missing_index_count > 0 OR rebuilding_index_count > 0",
+      "threshold_values": {
+        "missing_index_count": 0,
+        "rebuilding_index_count": 0
+      },
+      "evaluation_window_minutes": 10,
+      "consecutive_failures": 2,
+      "labels": {
+        "severity": "warning",
+        "metric_family": "index_health"
+      }
+    },
+    {
+      "alert": "TBIndexInvalidCritical",
+      "query_id": "rc_critical_index_validity",
+      "metric_family": "index_health",
+      "severity": "critical",
+      "condition": "invalid_index_count > 0",
+      "threshold_values": {
+        "invalid_index_count": 0
+      },
+      "evaluation_window_minutes": 10,
+      "consecutive_failures": 1,
+      "labels": {
+        "severity": "critical",
+        "metric_family": "index_health"
+      }
+    },
+    {
+      "alert": "TBDeadTuplePressureWarning",
+      "query_id": "rc_critical_table_dead_tuple_pressure",
+      "metric_family": "table_churn",
+      "severity": "warning",
+      "condition": "max_dead_tuple_ratio >= 0.10",
+      "threshold_values": {
+        "max_dead_tuple_ratio": 0.1
+      },
+      "evaluation_window_minutes": 15,
+      "consecutive_failures": 2,
+      "labels": {
+        "severity": "warning",
+        "metric_family": "table_churn"
+      }
+    },
+    {
+      "alert": "TBDeadTuplePressureCritical",
+      "query_id": "rc_critical_table_dead_tuple_pressure",
+      "metric_family": "table_churn",
+      "severity": "critical",
+      "condition": "max_dead_tuple_ratio >= 0.20",
+      "threshold_values": {
+        "max_dead_tuple_ratio": 0.2
+      },
+      "evaluation_window_minutes": 15,
+      "consecutive_failures": 1,
+      "labels": {
+        "severity": "critical",
+        "metric_family": "table_churn"
+      }
+    },
+    {
+      "alert": "TBLowScanWritePressureWarning",
+      "query_id": "rc_low_scan_write_pressure",
+      "metric_family": "index_efficiency",
+      "severity": "warning",
+      "condition": "warning_index_count > 0",
+      "threshold_values": {
+        "warning_index_count": 0,
+        "table_write_count_floor": 2500
+      },
+      "evaluation_window_minutes": 20,
+      "consecutive_failures": 2,
+      "labels": {
+        "severity": "warning",
+        "metric_family": "index_efficiency"
+      }
+    },
+    {
+      "alert": "TBLowScanWritePressureCritical",
+      "query_id": "rc_low_scan_write_pressure",
+      "metric_family": "index_efficiency",
+      "severity": "critical",
+      "condition": "critical_index_count > 0",
+      "threshold_values": {
+        "critical_index_count": 0,
+        "table_write_count_floor": 5000
+      },
+      "evaluation_window_minutes": 20,
+      "consecutive_failures": 1,
+      "labels": {
+        "severity": "critical",
+        "metric_family": "index_efficiency"
+      }
+    },
+    {
+      "alert": "TBCacheCardinalityPressureWarning",
+      "query_id": "rc_cache_index_cardinality_pressure",
+      "metric_family": "cache_cardinality",
+      "severity": "warning",
+      "condition": "max_rows_per_workspace >= 120000 OR max_snapshot_cardinality >= 40000 OR max_artifact_gib_per_workspace >= 2.5",
+      "threshold_values": {
+        "max_rows_per_workspace": 120000,
+        "max_snapshot_cardinality": 40000,
+        "max_artifact_gib_per_workspace": 2.5
+      },
+      "evaluation_window_minutes": 15,
+      "consecutive_failures": 2,
+      "labels": {
+        "severity": "warning",
+        "metric_family": "cache_cardinality"
+      }
+    },
+    {
+      "alert": "TBCacheCardinalityPressureCritical",
+      "query_id": "rc_cache_index_cardinality_pressure",
+      "metric_family": "cache_cardinality",
+      "severity": "critical",
+      "condition": "max_rows_per_workspace >= 200000 OR max_snapshot_cardinality >= 70000 OR max_artifact_gib_per_workspace >= 4.0",
+      "threshold_values": {
+        "max_rows_per_workspace": 200000,
+        "max_snapshot_cardinality": 70000,
+        "max_artifact_gib_per_workspace": 4.0
+      },
+      "evaluation_window_minutes": 15,
+      "consecutive_failures": 1,
+      "labels": {
+        "severity": "critical",
+        "metric_family": "cache_cardinality"
+      }
+    }
+  ]
+}
