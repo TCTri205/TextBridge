@@ -163,6 +163,8 @@
 | 409 | `ERROR_IDEMPOTENCY_CONFLICT` | Trùng lặp `Idempotency-Key` nhưng dữ liệu gửi lên khác nhau. | Không |
 | 409 | `ERROR_SNAPSHOT_CONFLICT` | Bản nháp client đang sửa đã cũ so với snapshot hiện tại của server. | Không |
 | 409 | `ERROR_RENDER_ALREADY_IN_PROGRESS` | Tài liệu đã có render job đang xử lý; request mới không tạo job mới. | Không |
+| 429 | `ERROR_RATE_LIMIT_EXCEEDED` | Vượt ngưỡng request-rate cho endpoint parse/render; caller phải chờ trước khi gửi lại. | Có |
+| 429 | `ERROR_QUOTA_EXCEEDED` | Workspace đã cạn quota parse/render cho chu kỳ hiện hành. | Không cho đến khi quota được cấp lại |
 
 **Quy tắc idempotency cho MVP**:
 
@@ -183,6 +185,13 @@
 1. Khi tài liệu đã có job `PENDING` hoặc `RUNNING`, API không được tạo thêm job mới cho cùng document.
 2. Nếu request render không thể được hợp nhất theo idempotency scope/hash của job hiện hữu, API trả `ERROR_RENDER_ALREADY_IN_PROGRESS`.
 3. Nếu request có cùng idempotency scope/hash với job hiện hữu, API trả lại cùng `job_id` theo idempotent creation outcome.
+
+**Quy tắc rate-limit/quota guard cho MVP**:
+
+1. `POST /v2/documents/parse` và `POST /v2/render` phải đánh giá rate-limit/quota trước khi admit parse/render work hoặc enqueue job mới.
+2. Vượt rate-limit trả HTTP `429` với `ERROR_RATE_LIMIT_EXCEEDED`; nếu public-safe thì có thể kèm `retryAfterSeconds`.
+3. Vượt workspace quota trả HTTP `429` với `ERROR_QUOTA_EXCEEDED`.
+4. Reject path phải ghi audit/telemetry nội bộ đủ để truy vết theo `request_id`, `workspace_id`, `endpoint`, và `decision`, nhưng không lộ rule state nội bộ ra public payload.
 
 ---
 

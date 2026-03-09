@@ -34,6 +34,7 @@ class RenderJobInvariantTests(unittest.TestCase):
             actor_id="a1",
             idempotency_key_hash="k1",
             request_hash="r1",
+            request_id="req-1",
         )
         self.assertEqual(decision.action, "create")
         self.assertIsNotNone(decision.job)
@@ -47,6 +48,7 @@ class RenderJobInvariantTests(unittest.TestCase):
             actor_id="a1",
             idempotency_key_hash="k1",
             request_hash="r1",
+            request_id="req-2",
         )
         second = store.submit(
             workspace_id="w1",
@@ -55,6 +57,7 @@ class RenderJobInvariantTests(unittest.TestCase):
             actor_id="a1",
             idempotency_key_hash="k1",
             request_hash="r1",
+            request_id="req-3",
         )
 
         self.assertEqual(first.action, "create")
@@ -70,6 +73,7 @@ class RenderJobInvariantTests(unittest.TestCase):
             actor_id="a1",
             idempotency_key_hash="k1",
             request_hash="r1",
+            request_id="req-4",
         )
 
         conflict = store.submit(
@@ -79,6 +83,7 @@ class RenderJobInvariantTests(unittest.TestCase):
             actor_id="a1",
             idempotency_key_hash="k1",
             request_hash="r2",
+            request_id="req-5",
         )
         self.assertEqual(conflict.action, "reject")
         self.assertEqual(conflict.error_code, "ERROR_IDEMPOTENCY_CONFLICT")
@@ -92,6 +97,7 @@ class RenderJobInvariantTests(unittest.TestCase):
             actor_id="a1",
             idempotency_key_hash="k1",
             request_hash="r1",
+            request_id="req-6",
         )
 
         blocked = store.submit(
@@ -101,6 +107,7 @@ class RenderJobInvariantTests(unittest.TestCase):
             actor_id="a2",
             idempotency_key_hash="k2",
             request_hash="r2",
+            request_id="req-7",
         )
         self.assertEqual(blocked.action, "reject")
         self.assertEqual(blocked.error_code, "ERROR_RENDER_ALREADY_IN_PROGRESS")
@@ -114,6 +121,7 @@ class RenderJobInvariantTests(unittest.TestCase):
             actor_id="a1",
             idempotency_key_hash="k1",
             request_hash="r1",
+            request_id="req-8",
         )
         store.set_status(first.job.job_id, "COMPLETED")
 
@@ -124,6 +132,7 @@ class RenderJobInvariantTests(unittest.TestCase):
             actor_id="a1",
             idempotency_key_hash="k2",
             request_hash="r2",
+            request_id="req-9",
         )
         self.assertEqual(second.action, "create")
 
@@ -136,6 +145,7 @@ class RenderJobInvariantTests(unittest.TestCase):
             actor_id="a1",
             idempotency_key_hash="k1",
             request_hash="r1",
+            request_id="req-10",
         )
         store.set_status(first.job.job_id, "COMPLETED")
 
@@ -146,6 +156,7 @@ class RenderJobInvariantTests(unittest.TestCase):
             actor_id="a1",
             idempotency_key_hash="k1",
             request_hash="r1",
+            request_id="req-11",
         )
         self.assertEqual(replay.action, "reuse")
         self.assertEqual(replay.job.job_id, first.job.job_id)
@@ -159,6 +170,7 @@ class RenderJobInvariantTests(unittest.TestCase):
             actor_id="a1",
             idempotency_key_hash="k1",
             request_hash="r1",
+            request_id="req-12",
         )
         store.set_status(first.job.job_id, "FAILED")
 
@@ -169,6 +181,7 @@ class RenderJobInvariantTests(unittest.TestCase):
             actor_id="a1",
             idempotency_key_hash="k1",
             request_hash="r2",
+            request_id="req-13",
         )
         self.assertEqual(conflict.action, "reject")
         self.assertEqual(conflict.error_code, "ERROR_IDEMPOTENCY_CONFLICT")
@@ -183,6 +196,7 @@ class RenderJobInvariantTests(unittest.TestCase):
                 actor_id="   ",
                 idempotency_key_hash="k1",
                 request_hash="r1",
+                request_id="req-14",
             )
 
     def test_duplicate_active_rows_are_detected(self):
@@ -208,6 +222,7 @@ class RenderJobInvariantTests(unittest.TestCase):
                 actor_id="a1",
                 idempotency_key_hash="k1",
                 request_hash="r1",
+                request_id="req-thread",
             )
             decisions.append(decision)
 
@@ -240,6 +255,7 @@ class RenderJobInvariantTests(unittest.TestCase):
                 actor_id="a1",
                 idempotency_key_hash="k1" if i % 2 == 0 else "k2",
                 request_hash="r1" if i < 8 else "r2",
+                request_id=f"req-{i}",
             )
             decisions.append(decision)
 
@@ -257,6 +273,67 @@ class RenderJobInvariantTests(unittest.TestCase):
         rejects = [d for d in decisions if d.action == "reject"]
         self.assertEqual(len(creates), 1)
         self.assertGreaterEqual(len(rejects), 1)
+
+    def test_rate_limit_guard_rejects_before_job_creation_with_canonical_error(self):
+        store = self.module.InMemoryRenderJobStore()
+
+        decision = store.submit(
+            workspace_id="w-rate",
+            document_id="d-rate",
+            endpoint="/v2/render",
+            actor_id="a-rate",
+            idempotency_key_hash="k-rate",
+            request_hash="r-rate",
+            request_id="req-15",
+            rate_limit_remaining=0,
+            retry_after_seconds=15,
+        )
+
+        self.assertEqual(decision.action, "reject")
+        self.assertEqual(decision.status_code, 429)
+        self.assertEqual(decision.error_code, "ERROR_RATE_LIMIT_EXCEEDED")
+        self.assertEqual(decision.reason, "rate_limit_exceeded")
+        self.assertEqual(store.list_jobs(), [])
+        audit_event = store.last_guardrail_audit_event()
+        self.assertEqual(audit_event["endpoint"], "/v2/render")
+        self.assertEqual(audit_event["decision"], "reject")
+
+        guardrail = self.module.evaluate_render_guardrail(
+            request_id="req-15",
+            workspace_id="w-rate",
+            actor_id="a-rate",
+            rate_limit_remaining=0,
+            retry_after_seconds=15,
+        )
+        envelope = self.module.build_guardrail_error_envelope(
+            guardrail,
+            request_id="req-15",
+        )
+        self.assertEqual(envelope["error"]["code"], "ERROR_RATE_LIMIT_EXCEEDED")
+        self.assertEqual(envelope["error"]["details"]["retryAfterSeconds"], 15)
+
+    def test_quota_guard_rejects_before_job_creation_and_records_audit_context(self):
+        store = self.module.InMemoryRenderJobStore()
+
+        decision = store.submit(
+            workspace_id="w-quota",
+            document_id="d-quota",
+            endpoint="/v2/render",
+            actor_id="a-quota",
+            idempotency_key_hash="k-quota",
+            request_hash="r-quota",
+            request_id="req-16",
+            quota_remaining=0,
+        )
+
+        self.assertEqual(decision.action, "reject")
+        self.assertEqual(decision.status_code, 429)
+        self.assertEqual(decision.error_code, "ERROR_QUOTA_EXCEEDED")
+        self.assertEqual(store.list_jobs(), [])
+        audit_event = store.last_guardrail_audit_event()
+        self.assertEqual(audit_event["workspace_id"], "w-quota")
+        self.assertEqual(audit_event["request_id"], "req-16")
+        self.assertEqual(audit_event["reason"], "quota_exceeded")
 
 
 if __name__ == "__main__":

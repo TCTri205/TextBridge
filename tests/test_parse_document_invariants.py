@@ -221,6 +221,75 @@ class ParseDocumentInvariantTests(unittest.TestCase):
                 }
             )
 
+    def test_rate_limit_guard_rejects_before_state_change_with_canonical_error(self):
+        store = self.module.InMemoryParseDocumentStore()
+        document = store.register_uploaded_document(
+            workspace_id="ws-1",
+            actor_id="actor-1",
+            file_url="https://storage.example.com/uploads/doc-6.png",
+        )
+
+        decision = store.start_parse(
+            workspace_id="ws-1",
+            actor_id="actor-1",
+            file_url=document.file_url,
+            authenticated=True,
+            request_id="req-12",
+            rate_limit_remaining=0,
+            retry_after_seconds=30,
+        )
+
+        self.assertEqual(decision.action, "reject")
+        self.assertEqual(decision.status_code, 429)
+        self.assertEqual(decision.reason, "rate_limit_exceeded")
+        self.assertEqual(decision.error_code, "ERROR_RATE_LIMIT_EXCEEDED")
+        self.assertEqual(store.get_document(document.file_url).status, "UPLOADED")
+        self.assertIsNone(store.last_dispatch_payload())
+        self.assertEqual(store.last_guardrail_audit_event()["endpoint"], "/v2/documents/parse")
+        self.assertEqual(store.last_guardrail_audit_event()["decision"], "reject")
+
+        guardrail = self.module.evaluate_parse_guardrail(
+            request_id="req-12",
+            workspace_id="ws-1",
+            actor_id="actor-1",
+            rate_limit_remaining=0,
+            retry_after_seconds=30,
+        )
+        envelope = self.module.build_guardrail_error_envelope(
+            guardrail,
+            request_id="req-12",
+        )
+        self.assertEqual(envelope["error"]["code"], "ERROR_RATE_LIMIT_EXCEEDED")
+        self.assertEqual(envelope["error"]["details"]["retryAfterSeconds"], 30)
+
+    def test_quota_guard_rejects_before_dispatch_and_keeps_auditability(self):
+        store = self.module.InMemoryParseDocumentStore()
+        document = store.register_uploaded_document(
+            workspace_id="ws-9",
+            actor_id="actor-9",
+            file_url="https://storage.example.com/uploads/doc-7.png",
+        )
+
+        decision = store.start_parse(
+            workspace_id="ws-9",
+            actor_id="actor-9",
+            file_url=document.file_url,
+            authenticated=True,
+            request_id="req-13",
+            quota_remaining=0,
+        )
+
+        self.assertEqual(decision.action, "reject")
+        self.assertEqual(decision.status_code, 429)
+        self.assertEqual(decision.reason, "quota_exceeded")
+        self.assertEqual(decision.error_code, "ERROR_QUOTA_EXCEEDED")
+        self.assertEqual(store.get_document(document.file_url).status, "UPLOADED")
+        self.assertIsNone(store.last_dispatch_payload())
+        audit_event = store.last_guardrail_audit_event()
+        self.assertEqual(audit_event["workspace_id"], "ws-9")
+        self.assertEqual(audit_event["request_id"], "req-13")
+        self.assertEqual(audit_event["reason"], "quota_exceeded")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -66,6 +66,28 @@ paths:
         '400': { $ref: '#/components/responses/BadRequestError' }
         '401': { $ref: '#/components/responses/UnauthorizedError' }
         '403': { $ref: '#/components/responses/ForbiddenError' }
+        '429':
+          description: Parse request rejected by rate-limit or quota guard
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseV2'
+              examples:
+                rateLimitExceeded:
+                  value:
+                    error:
+                      code: ERROR_RATE_LIMIT_EXCEEDED
+                      message: Rate limit exceeded for this endpoint
+                      details:
+                        requestId: req_parse_guard
+                        retryAfterSeconds: 30
+                quotaExceeded:
+                  value:
+                    error:
+                      code: ERROR_QUOTA_EXCEEDED
+                      message: Workspace quota exceeded for this endpoint
+                      details:
+                        requestId: req_parse_quota
   /v2/documents:
     get:
       tags: [Documents]
@@ -242,6 +264,28 @@ paths:
                       message: Same idempotency key with different request payload
                       details:
                         idempotencyKey: 7f18fa66-1a0e-4b8e-8f4c-48d3e7be2adb
+        '429':
+          description: Render request rejected by rate-limit or quota guard
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseV2'
+              examples:
+                rateLimitExceeded:
+                  value:
+                    error:
+                      code: ERROR_RATE_LIMIT_EXCEEDED
+                      message: Rate limit exceeded for this endpoint
+                      details:
+                        requestId: req_render_guard
+                        retryAfterSeconds: 15
+                quotaExceeded:
+                  value:
+                    error:
+                      code: ERROR_QUOTA_EXCEEDED
+                      message: Workspace quota exceeded for this endpoint
+                      details:
+                        requestId: req_render_quota
   /v2/jobs/{jobId}:
     get:
       tags: [Jobs]
@@ -311,6 +355,11 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponseV2' }
+    TooManyRequestsError:
+      description: Request rejected by rate-limit or quota guard
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponseV2' }
     NotFoundError:
       description: Not found
       content:
@@ -374,6 +423,8 @@ components:
         - ERROR_IDEMPOTENCY_CONFLICT
         - ERROR_SNAPSHOT_CONFLICT
         - ERROR_RENDER_ALREADY_IN_PROGRESS
+        - ERROR_RATE_LIMIT_EXCEEDED
+        - ERROR_QUOTA_EXCEEDED
         - ERROR_ADAPTER_NORMALIZATION_FAILED
     WarningV2:
       type: object

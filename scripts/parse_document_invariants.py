@@ -39,6 +39,13 @@ BLOCKED_PUBLIC_KEY_FRAGMENTS = (
     "internal",
 )
 
+GUARDRAIL_ERROR_MESSAGES = {
+    "ERROR_RATE_LIMIT_EXCEEDED": "Rate limit exceeded for this endpoint",
+    "ERROR_QUOTA_EXCEEDED": "Workspace quota exceeded for this endpoint",
+}
+
+PARSE_ENDPOINT = "/v2/documents/parse"
+
 
 class ParseDocumentInvariantError(ValueError):
     """Raised when parse endpoint inputs violate the contract."""
@@ -61,6 +68,18 @@ class ParseStartDecision:
     status_code: int
     reason: str
     document: ParseDocumentRecord | None = None
+    error_code: str | None = None
+    audit_event: dict[str, object] | None = None
+
+
+@dataclass(frozen=True)
+class GuardrailDecision:
+    action: str
+    status_code: int
+    reason: str
+    error_code: str | None = None
+    retry_after_seconds: int | None = None
+    audit_event: dict[str, object] | None = None
 
 
 def _require_non_empty(value: str, field_name: str) -> str:
@@ -94,6 +113,115 @@ def _normalize_optional_string(value: str | None, field_name: str) -> str | None
     return _require_non_empty(value, field_name)
 
 
+def _normalize_optional_non_negative_int(
+    value: int | None, field_name: str
+) -> int | None:
+    if value is None:
+        return None
+    if not isinstance(value, int):
+        raise ParseDocumentInvariantError(f"{field_name} must be an integer")
+    if value < 0:
+        raise ParseDocumentInvariantError(f"{field_name} must be >= 0")
+    return value
+
+
+def _build_guardrail_audit_event(
+    *,
+    request_id: str,
+    workspace_id: str,
+    actor_id: str,
+    endpoint: str,
+    decision: str,
+    reason: str,
+    error_code: str | None = None,
+    retry_after_seconds: int | None = None,
+) -> dict[str, object]:
+    return {
+        "request_id": request_id,
+        "workspace_id": workspace_id,
+        "actor_id": actor_id,
+        "endpoint": endpoint,
+        "decision": decision,
+        "reason": reason,
+        "error_code": error_code,
+        "retry_after_seconds": retry_after_seconds,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def evaluate_parse_guardrail(
+    *,
+    request_id: str,
+    workspace_id: str,
+    actor_id: str,
+    rate_limit_remaining: int | None = None,
+    quota_remaining: int | None = None,
+    retry_after_seconds: int | None = None,
+) -> GuardrailDecision:
+    request_id = _require_non_empty(request_id, "request_id")
+    workspace_id = _require_non_empty(workspace_id, "workspace_id")
+    actor_id = _require_non_empty(actor_id, "actor_id")
+    rate_limit_remaining = _normalize_optional_non_negative_int(
+        rate_limit_remaining, "rate_limit_remaining"
+    )
+    quota_remaining = _normalize_optional_non_negative_int(
+        quota_remaining, "quota_remaining"
+    )
+    retry_after_seconds = _normalize_optional_non_negative_int(
+        retry_after_seconds, "retry_after_seconds"
+    )
+
+    if rate_limit_remaining == 0:
+        return GuardrailDecision(
+            action="reject",
+            status_code=429,
+            reason="rate_limit_exceeded",
+            error_code="ERROR_RATE_LIMIT_EXCEEDED",
+            retry_after_seconds=retry_after_seconds,
+            audit_event=_build_guardrail_audit_event(
+                request_id=request_id,
+                workspace_id=workspace_id,
+                actor_id=actor_id,
+                endpoint=PARSE_ENDPOINT,
+                decision="reject",
+                reason="rate_limit_exceeded",
+                error_code="ERROR_RATE_LIMIT_EXCEEDED",
+                retry_after_seconds=retry_after_seconds,
+            ),
+        )
+
+    if quota_remaining == 0:
+        return GuardrailDecision(
+            action="reject",
+            status_code=429,
+            reason="quota_exceeded",
+            error_code="ERROR_QUOTA_EXCEEDED",
+            audit_event=_build_guardrail_audit_event(
+                request_id=request_id,
+                workspace_id=workspace_id,
+                actor_id=actor_id,
+                endpoint=PARSE_ENDPOINT,
+                decision="reject",
+                reason="quota_exceeded",
+                error_code="ERROR_QUOTA_EXCEEDED",
+            ),
+        )
+
+    return GuardrailDecision(
+        action="allow",
+        status_code=202,
+        reason="guard_pass",
+        audit_event=_build_guardrail_audit_event(
+            request_id=request_id,
+            workspace_id=workspace_id,
+            actor_id=actor_id,
+            endpoint=PARSE_ENDPOINT,
+            decision="allow",
+            reason="guard_pass",
+        ),
+    )
+
+
 def build_parse_accepted_envelope(
     document: ParseDocumentRecord,
     *,
@@ -120,6 +248,32 @@ def build_parse_accepted_envelope(
             "requestId": request_id,
             "timestamp": timestamp,
         },
+    }
+    assert_public_parse_response_safe(envelope)
+    return envelope
+
+
+def build_guardrail_error_envelope(
+    decision: GuardrailDecision,
+    *,
+    request_id: str,
+) -> dict[str, object]:
+    request_id = _require_non_empty(request_id, "request_id")
+    if decision.action != "reject" or decision.error_code is None:
+        raise ParseDocumentInvariantError(
+            "guardrail error envelope requires a rejecting guardrail decision"
+        )
+
+    details: dict[str, object] = {"requestId": request_id}
+    if decision.retry_after_seconds is not None:
+        details["retryAfterSeconds"] = decision.retry_after_seconds
+
+    envelope = {
+        "error": {
+            "code": decision.error_code,
+            "message": GUARDRAIL_ERROR_MESSAGES[decision.error_code],
+            "details": details,
+        }
     }
     assert_public_parse_response_safe(envelope)
     return envelope
@@ -222,6 +376,7 @@ class InMemoryParseDocumentStore:
         self._lock = Lock()
         self._documents: dict[str, ParseDocumentRecord] = {}
         self._dispatches: list[dict[str, object]] = []
+        self._guardrail_audit_events: list[dict[str, object]] = []
         self._counter = 0
 
     def register_uploaded_document(
@@ -267,6 +422,12 @@ class InMemoryParseDocumentStore:
         with self._lock:
             return dict(self._dispatches[-1]) if self._dispatches else None
 
+    def last_guardrail_audit_event(self) -> dict[str, object] | None:
+        with self._lock:
+            if not self._guardrail_audit_events:
+                return None
+            return dict(self._guardrail_audit_events[-1])
+
     def start_parse(
         self,
         *,
@@ -277,8 +438,12 @@ class InMemoryParseDocumentStore:
         request_id: str,
         force_ocr: bool = False,
         provider_hint: str | None = None,
+        rate_limit_remaining: int | None = None,
+        quota_remaining: int | None = None,
+        retry_after_seconds: int | None = None,
     ) -> ParseStartDecision:
         file_url = _require_file_url(file_url)
+        request_id = _require_non_empty(request_id, "request_id")
         provider_hint = _normalize_optional_string(provider_hint, "provider_hint")
 
         with self._lock:
@@ -291,6 +456,27 @@ class InMemoryParseDocumentStore:
             )
             if decision.action != "accept" or decision.document is None:
                 return decision
+
+            guardrail = evaluate_parse_guardrail(
+                request_id=request_id,
+                workspace_id=workspace_id,
+                actor_id=actor_id,
+                rate_limit_remaining=rate_limit_remaining,
+                quota_remaining=quota_remaining,
+                retry_after_seconds=retry_after_seconds,
+            )
+            if guardrail.audit_event is not None:
+                self._guardrail_audit_events.append(guardrail.audit_event)
+            if guardrail.action != "allow":
+                build_guardrail_error_envelope(guardrail, request_id=request_id)
+                return ParseStartDecision(
+                    action="reject",
+                    status_code=guardrail.status_code,
+                    reason=guardrail.reason,
+                    document=decision.document,
+                    error_code=guardrail.error_code,
+                    audit_event=guardrail.audit_event,
+                )
 
             updated_document = ParseDocumentRecord(
                 document_id=decision.document.document_id,

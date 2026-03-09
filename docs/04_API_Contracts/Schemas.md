@@ -369,6 +369,35 @@ TextBridge V2.1 sử dụng 3 lớp schema:
 }
 ```
 
+### J. `RateLimitExceededErrorResponseV2`
+
+```json
+{
+  "error": {
+    "code": "ERROR_RATE_LIMIT_EXCEEDED",
+    "message": "Rate limit exceeded for this endpoint",
+    "details": {
+      "requestId": "req_001",
+      "retryAfterSeconds": 30
+    }
+  }
+}
+```
+
+### K. `QuotaExceededErrorResponseV2`
+
+```json
+{
+  "error": {
+    "code": "ERROR_QUOTA_EXCEEDED",
+    "message": "Workspace quota exceeded for this endpoint",
+    "details": {
+      "requestId": "req_002"
+    }
+  }
+}
+```
+
 ### J. Overflow Response Examples (Ví dụ response cho overflow)
 
 **Render completed with unresolved overflow warning**:
@@ -419,6 +448,8 @@ TextBridge V2.1 sử dụng 3 lớp schema:
 7. **Active Render Safety**: Khi document đã có active job `PENDING|RUNNING`, request render mới phải idempotent replay hoặc trả `ERROR_RENDER_ALREADY_IN_PROGRESS`.
 8. **Reference Alignment**: Luồng trạng thái xem `../02_Architecture/Data_Flow_and_States.md` mục `1.1`; hành vi endpoint xem `openapi.md` mục `Edit-to-Render Overflow Sequence`.
 9. **Large Document Fetching**: Với tài liệu lớn, server có thể trả metadata `totalPages/loadedPageRange` và yêu cầu fetch blocks theo cửa sổ trang để tránh full hydrate.
+10. **Endpoint Guardrails**: `POST /v2/documents/parse` và `POST /v2/render` phải fail-fast với HTTP `429` khi rate-limit hoặc workspace quota đã cạn, dùng canonical codes `ERROR_RATE_LIMIT_EXCEEDED` hoặc `ERROR_QUOTA_EXCEEDED`.
+11. **Guardrail Auditability**: Reject path cho rate-limit/quota phải giữ audit context tối thiểu `requestId`, `workspace`, `endpoint`, và `decision` trong telemetry nội bộ; public payload không được lộ rule internals ngoài `requestId` và `retryAfterSeconds` public-safe khi có.
 
 ---
 

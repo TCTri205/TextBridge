@@ -10,12 +10,18 @@ This module encodes business-level rules for `POST /v2/render` orchestration:
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from threading import Lock
 
 
 ACTIVE_JOB_STATUSES = {"PENDING", "RUNNING"}
 TERMINAL_JOB_STATUSES = {"COMPLETED", "FAILED"}
 ALL_JOB_STATUSES = ACTIVE_JOB_STATUSES | TERMINAL_JOB_STATUSES
+RENDER_ENDPOINT = "/v2/render"
+GUARDRAIL_ERROR_MESSAGES = {
+    "ERROR_RATE_LIMIT_EXCEEDED": "Rate limit exceeded for this endpoint",
+    "ERROR_QUOTA_EXCEEDED": "Workspace quota exceeded for this endpoint",
+}
 
 
 class RenderJobInvariantError(ValueError):
@@ -39,6 +45,19 @@ class RenderSubmitDecision:
     action: str
     job: RenderJob | None
     error_code: str | None = None
+    status_code: int = 202
+    reason: str | None = None
+    audit_event: dict[str, object] | None = None
+
+
+@dataclass(frozen=True)
+class GuardrailDecision:
+    action: str
+    status_code: int
+    reason: str
+    error_code: str | None = None
+    retry_after_seconds: int | None = None
+    audit_event: dict[str, object] | None = None
 
 
 def _require_non_empty(value: str, field_name: str) -> str:
@@ -56,6 +75,137 @@ def _assert_valid_status(status: str) -> None:
         raise RenderJobInvariantError(
             f"Unknown render job status '{status}'. Allowed: {allowed}"
         )
+
+
+def _normalize_optional_non_negative_int(
+    value: int | None, field_name: str
+) -> int | None:
+    if value is None:
+        return None
+    if not isinstance(value, int):
+        raise RenderJobInvariantError(f"{field_name} must be an integer")
+    if value < 0:
+        raise RenderJobInvariantError(f"{field_name} must be >= 0")
+    return value
+
+
+def _build_guardrail_audit_event(
+    *,
+    request_id: str,
+    workspace_id: str,
+    actor_id: str,
+    endpoint: str,
+    decision: str,
+    reason: str,
+    error_code: str | None = None,
+    retry_after_seconds: int | None = None,
+) -> dict[str, object]:
+    return {
+        "request_id": request_id,
+        "workspace_id": workspace_id,
+        "actor_id": actor_id,
+        "endpoint": endpoint,
+        "decision": decision,
+        "reason": reason,
+        "error_code": error_code,
+        "retry_after_seconds": retry_after_seconds,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def evaluate_render_guardrail(
+    *,
+    request_id: str,
+    workspace_id: str,
+    actor_id: str,
+    rate_limit_remaining: int | None = None,
+    quota_remaining: int | None = None,
+    retry_after_seconds: int | None = None,
+) -> GuardrailDecision:
+    request_id = _require_non_empty(request_id, "request_id")
+    workspace_id = _require_non_empty(workspace_id, "workspace_id")
+    actor_id = _require_non_empty(actor_id, "actor_id")
+    rate_limit_remaining = _normalize_optional_non_negative_int(
+        rate_limit_remaining, "rate_limit_remaining"
+    )
+    quota_remaining = _normalize_optional_non_negative_int(
+        quota_remaining, "quota_remaining"
+    )
+    retry_after_seconds = _normalize_optional_non_negative_int(
+        retry_after_seconds, "retry_after_seconds"
+    )
+
+    if rate_limit_remaining == 0:
+        return GuardrailDecision(
+            action="reject",
+            status_code=429,
+            reason="rate_limit_exceeded",
+            error_code="ERROR_RATE_LIMIT_EXCEEDED",
+            retry_after_seconds=retry_after_seconds,
+            audit_event=_build_guardrail_audit_event(
+                request_id=request_id,
+                workspace_id=workspace_id,
+                actor_id=actor_id,
+                endpoint=RENDER_ENDPOINT,
+                decision="reject",
+                reason="rate_limit_exceeded",
+                error_code="ERROR_RATE_LIMIT_EXCEEDED",
+                retry_after_seconds=retry_after_seconds,
+            ),
+        )
+
+    if quota_remaining == 0:
+        return GuardrailDecision(
+            action="reject",
+            status_code=429,
+            reason="quota_exceeded",
+            error_code="ERROR_QUOTA_EXCEEDED",
+            audit_event=_build_guardrail_audit_event(
+                request_id=request_id,
+                workspace_id=workspace_id,
+                actor_id=actor_id,
+                endpoint=RENDER_ENDPOINT,
+                decision="reject",
+                reason="quota_exceeded",
+                error_code="ERROR_QUOTA_EXCEEDED",
+            ),
+        )
+
+    return GuardrailDecision(
+        action="allow",
+        status_code=202,
+        reason="guard_pass",
+        audit_event=_build_guardrail_audit_event(
+            request_id=request_id,
+            workspace_id=workspace_id,
+            actor_id=actor_id,
+            endpoint=RENDER_ENDPOINT,
+            decision="allow",
+            reason="guard_pass",
+        ),
+    )
+
+
+def build_guardrail_error_envelope(
+    decision: GuardrailDecision,
+    *,
+    request_id: str,
+) -> dict[str, object]:
+    request_id = _require_non_empty(request_id, "request_id")
+    if decision.action != "reject" or decision.error_code is None:
+        raise RenderJobInvariantError(
+            "guardrail error envelope requires a rejecting guardrail decision"
+        )
+    details: dict[str, object] = {"requestId": request_id}
+    if decision.retry_after_seconds is not None:
+        details["retryAfterSeconds"] = decision.retry_after_seconds
+    return {
+        "error": {
+            "code": decision.error_code,
+            "message": GUARDRAIL_ERROR_MESSAGES[decision.error_code],
+            "details": details,
+        }
+    }
 
 
 def is_active_status(status: str) -> bool:
@@ -152,11 +302,18 @@ class InMemoryRenderJobStore:
     def __init__(self) -> None:
         self._lock = Lock()
         self._jobs: list[RenderJob] = []
+        self._guardrail_audit_events: list[dict[str, object]] = []
         self._counter = 0
 
     def list_jobs(self) -> list[RenderJob]:
         with self._lock:
             return list(self._jobs)
+
+    def last_guardrail_audit_event(self) -> dict[str, object] | None:
+        with self._lock:
+            if not self._guardrail_audit_events:
+                return None
+            return dict(self._guardrail_audit_events[-1])
 
     def submit(
         self,
@@ -167,6 +324,10 @@ class InMemoryRenderJobStore:
         actor_id: str,
         idempotency_key_hash: str,
         request_hash: str,
+        request_id: str = "req-unknown",
+        rate_limit_remaining: int | None = None,
+        quota_remaining: int | None = None,
+        retry_after_seconds: int | None = None,
     ) -> RenderSubmitDecision:
         workspace_id = _require_non_empty(workspace_id, "workspace_id")
         document_id = _require_non_empty(document_id, "document_id")
@@ -176,8 +337,30 @@ class InMemoryRenderJobStore:
             idempotency_key_hash, "idempotency_key_hash"
         )
         request_hash = _require_non_empty(request_hash, "request_hash")
+        request_id = _require_non_empty(request_id, "request_id")
 
         with self._lock:
+            guardrail = evaluate_render_guardrail(
+                request_id=request_id,
+                workspace_id=workspace_id,
+                actor_id=actor_id,
+                rate_limit_remaining=rate_limit_remaining,
+                quota_remaining=quota_remaining,
+                retry_after_seconds=retry_after_seconds,
+            )
+            if guardrail.audit_event is not None:
+                self._guardrail_audit_events.append(guardrail.audit_event)
+            if guardrail.action != "allow":
+                build_guardrail_error_envelope(guardrail, request_id=request_id)
+                return RenderSubmitDecision(
+                    action="reject",
+                    job=None,
+                    error_code=guardrail.error_code,
+                    status_code=guardrail.status_code,
+                    reason=guardrail.reason,
+                    audit_event=guardrail.audit_event,
+                )
+
             decision = evaluate_render_submit(
                 self._jobs,
                 workspace_id=workspace_id,
@@ -201,7 +384,13 @@ class InMemoryRenderJobStore:
                     status="PENDING",
                 )
                 self._jobs.append(job)
-                return RenderSubmitDecision(action="create", job=job)
+                return RenderSubmitDecision(
+                    action="create",
+                    job=job,
+                    status_code=202,
+                    reason="render_accepted",
+                    audit_event=guardrail.audit_event,
+                )
 
             return decision
 
