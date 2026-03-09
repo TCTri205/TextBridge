@@ -141,9 +141,15 @@ def _require_domain(domain: object) -> str:
 
 
 def _require_float(value: object, field_name: str) -> float:
-    if not isinstance(value, (int, float)):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise Stage2LayoutInvariantError(f"{field_name} must be numeric")
     return float(value)
+
+
+def _require_int(value: object, field_name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise Stage2LayoutInvariantError(f"{field_name} must be an int")
+    return value
 
 
 def _require_block_id(value: object) -> str:
@@ -169,8 +175,8 @@ def _normalize_text_blocks(blocks: object) -> tuple[TextBlock, ...]:
             raise Stage2LayoutInvariantError(f"duplicate TEXT block id {block_id!r}")
         seen_ids.add(block_id)
 
-        page = block.get("page")
-        if not isinstance(page, int) or page < 0:
+        page = _require_int(block.get("page"), f"page for {block_id}")
+        if page < 0:
             raise Stage2LayoutInvariantError(f"page must be a non-negative int for {block_id}")
 
         bounding_box = block.get("boundingBox")
@@ -187,9 +193,14 @@ def _normalize_text_blocks(blocks: object) -> tuple[TextBlock, ...]:
             )
 
         reading_order = block.get("readingOrder")
-        if reading_order is not None and not isinstance(reading_order, int):
+        if reading_order is not None:
+            reading_order = _require_int(
+                reading_order,
+                f"readingOrder for {block_id}",
+            )
+        if reading_order is not None and reading_order < 0:
             raise Stage2LayoutInvariantError(
-                f"readingOrder must be an int when provided for {block_id}"
+                f"readingOrder must be a non-negative int when provided for {block_id}"
             )
 
         normalized.append(
@@ -436,10 +447,16 @@ def resolve_stage2_layout(
     reading_order_confidence: float | None = None,
 ) -> Stage2LayoutResolution:
     normalized_domain = _require_domain(domain)
-    if reading_order_confidence is not None and not isinstance(
-        reading_order_confidence, (int, float)
-    ):
-        raise Stage2LayoutInvariantError("reading_order_confidence must be numeric when provided")
+    normalized_confidence: float | None = None
+    if reading_order_confidence is not None:
+        normalized_confidence = _require_float(
+            reading_order_confidence,
+            "reading_order_confidence",
+        )
+        if not 0.0 <= normalized_confidence <= 1.0:
+            raise Stage2LayoutInvariantError(
+                "reading_order_confidence must be between 0.0 and 1.0"
+            )
 
     text_blocks = _normalize_text_blocks(blocks)
     height_median = _height_median(text_blocks)
@@ -450,9 +467,7 @@ def resolve_stage2_layout(
     reading_order_source = "heuristic"
     if normalized_domain == MANGA_DOMAIN and _can_use_manga_extraction_order(
         line_drafts,
-        reading_order_confidence=None
-        if reading_order_confidence is None
-        else float(reading_order_confidence),
+        reading_order_confidence=normalized_confidence,
     ):
         reading_order_source = "extraction"
 
@@ -497,9 +512,7 @@ def resolve_stage2_layout(
         domain=normalized_domain,
         layout_policy_version=LAYOUT_POLICY_VERSION,
         reading_order_source=reading_order_source,
-        reading_order_confidence=None
-        if reading_order_confidence is None
-        else float(reading_order_confidence),
+        reading_order_confidence=normalized_confidence,
         height_median=height_median,
         ordered_block_ids=ordered_block_ids,
         lines=resolved_lines,

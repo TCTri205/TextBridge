@@ -207,6 +207,89 @@ class LayoutStage2InvariantTests(unittest.TestCase):
 
         self.assertEqual(first.to_payload(), second.to_payload())
 
+    def test_payload_includes_policy_metadata_and_preserves_page_boundaries(self):
+        blocks = [
+            {
+                "id": "block_001",
+                "page": 0,
+                "blockType": "TEXT",
+                "boundingBox": {"x": 10, "y": 10, "w": 80, "h": 40},
+                "angle": 0,
+                "originalText": "page zero",
+            },
+            {
+                "id": "block_002",
+                "page": 1,
+                "blockType": "TEXT",
+                "boundingBox": {"x": 20, "y": 12, "w": 80, "h": 40},
+                "angle": 0,
+                "originalText": "page one",
+            },
+        ]
+
+        payload = self.module.resolve_stage2_layout(blocks, domain="UI").to_payload()
+
+        self.assertEqual(payload["layoutPolicyVersion"], "layout-stage2-v1")
+        self.assertEqual(payload["orderedBlockIds"], ["block_001", "block_002"])
+        self.assertEqual([line["page"] for line in payload["lines"]], [0, 1])
+        self.assertEqual([paragraph["page"] for paragraph in payload["paragraphs"]], [0, 1])
+
+    def test_page_and_reading_order_booleans_are_rejected(self):
+        invalid_page = [
+            {
+                "id": "block_001",
+                "page": True,
+                "blockType": "TEXT",
+                "boundingBox": {"x": 10, "y": 10, "w": 80, "h": 40},
+                "angle": 0,
+            }
+        ]
+        invalid_reading_order = [
+            {
+                "id": "block_001",
+                "page": 0,
+                "blockType": "TEXT",
+                "boundingBox": {"x": 10, "y": 10, "w": 80, "h": 40},
+                "angle": 0,
+                "readingOrder": False,
+            }
+        ]
+
+        with self.assertRaisesRegex(self.module.Stage2LayoutInvariantError, "page"):
+            self.module.resolve_stage2_layout(invalid_page, domain="UI")
+        with self.assertRaisesRegex(self.module.Stage2LayoutInvariantError, "readingOrder"):
+            self.module.resolve_stage2_layout(invalid_reading_order, domain="MANGA")
+
+    def test_numeric_booleans_in_bounding_box_are_rejected(self):
+        invalid_blocks = [
+            {
+                "id": "block_001",
+                "page": 0,
+                "blockType": "TEXT",
+                "boundingBox": {"x": True, "y": 10, "w": 80, "h": 40},
+                "angle": 0,
+            }
+        ]
+
+        with self.assertRaisesRegex(
+            self.module.Stage2LayoutInvariantError,
+            "boundingBox.x",
+        ):
+            self.module.resolve_stage2_layout(invalid_blocks, domain="UI")
+
+    def test_reading_order_confidence_must_be_probability(self):
+        for invalid_confidence in (True, -0.1, 1.1):
+            with self.subTest(invalid_confidence=invalid_confidence):
+                with self.assertRaisesRegex(
+                    self.module.Stage2LayoutInvariantError,
+                    "reading_order_confidence",
+                ):
+                    self.module.resolve_stage2_layout(
+                        self.make_manga_blocks(),
+                        domain="MANGA",
+                        reading_order_confidence=invalid_confidence,
+                    )
+
 
 if __name__ == "__main__":
     unittest.main()
