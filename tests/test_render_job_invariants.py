@@ -312,6 +312,96 @@ class RenderJobInvariantTests(unittest.TestCase):
         self.assertEqual(envelope["error"]["code"], "ERROR_RATE_LIMIT_EXCEEDED")
         self.assertEqual(envelope["error"]["details"]["retryAfterSeconds"], 15)
 
+    def test_payload_size_limit_rejects_before_job_creation(self):
+        store = self.module.InMemoryRenderJobStore()
+
+        decision = store.submit(
+            workspace_id="w-limit",
+            document_id="d-limit",
+            endpoint="/v2/render",
+            actor_id="a-limit",
+            idempotency_key_hash="k-limit",
+            request_hash="r-limit",
+            request_id="req-17",
+            payload_size_bytes=8388609,
+            payload_size_limit_bytes=8388608,
+        )
+
+        self.assertEqual(decision.action, "reject")
+        self.assertEqual(decision.status_code, 413)
+        self.assertEqual(decision.error_code, "ERROR_PAYLOAD_TOO_LARGE")
+        self.assertEqual(decision.reason, "payload_size_exceeded")
+        self.assertEqual(store.list_jobs(), [])
+        audit_event = store.last_guardrail_audit_event()
+        self.assertEqual(audit_event["limit_name"], "payload_size_bytes")
+        self.assertEqual(audit_event["observed_value"], 8388609)
+        self.assertEqual(audit_event["limit_value"], 8388608)
+
+        guardrail = self.module.evaluate_render_guardrail(
+            request_id="req-17",
+            workspace_id="w-limit",
+            actor_id="a-limit",
+            payload_size_bytes=8388609,
+            payload_size_limit_bytes=8388608,
+        )
+        envelope = self.module.build_guardrail_error_envelope(
+            guardrail,
+            request_id="req-17",
+        )
+        self.assertEqual(envelope["error"]["code"], "ERROR_PAYLOAD_TOO_LARGE")
+        self.assertEqual(envelope["error"]["details"]["payloadSizeBytes"], 8388609)
+        self.assertEqual(envelope["error"]["details"]["maxPayloadSizeBytes"], 8388608)
+
+    def test_page_count_limit_rejects_before_job_creation(self):
+        store = self.module.InMemoryRenderJobStore()
+
+        decision = store.submit(
+            workspace_id="w-pages",
+            document_id="d-pages",
+            endpoint="/v2/render",
+            actor_id="a-pages",
+            idempotency_key_hash="k-pages",
+            request_hash="r-pages",
+            request_id="req-18",
+            page_count=21,
+            max_page_count=20,
+        )
+
+        self.assertEqual(decision.action, "reject")
+        self.assertEqual(decision.status_code, 422)
+        self.assertEqual(decision.error_code, "ERROR_PAGE_COUNT_LIMIT_EXCEEDED")
+        self.assertEqual(decision.reason, "page_count_exceeded")
+        self.assertEqual(store.list_jobs(), [])
+        audit_event = store.last_guardrail_audit_event()
+        self.assertEqual(audit_event["limit_name"], "page_count")
+        self.assertEqual(audit_event["observed_value"], 21)
+        self.assertEqual(audit_event["limit_value"], 20)
+
+    def test_timeout_budget_rejects_before_job_creation(self):
+        store = self.module.InMemoryRenderJobStore()
+
+        decision = store.submit(
+            workspace_id="w-timeout",
+            document_id="d-timeout",
+            endpoint="/v2/render",
+            actor_id="a-timeout",
+            idempotency_key_hash="k-timeout",
+            request_hash="r-timeout",
+            request_id="req-19",
+            elapsed_seconds=31,
+            timeout_budget_seconds=30,
+        )
+
+        self.assertEqual(decision.action, "reject")
+        self.assertEqual(decision.status_code, 408)
+        self.assertEqual(decision.error_code, "ERROR_REQUEST_TIMEOUT")
+        self.assertEqual(decision.reason, "timeout_exceeded")
+        self.assertEqual(store.list_jobs(), [])
+        audit_event = store.last_guardrail_audit_event()
+        self.assertEqual(audit_event["limit_name"], "timeout_seconds")
+        self.assertEqual(audit_event["observed_value"], 31)
+        self.assertEqual(audit_event["limit_value"], 30)
+
     def test_quota_guard_rejects_before_job_creation_and_records_audit_context(self):
         store = self.module.InMemoryRenderJobStore()
 

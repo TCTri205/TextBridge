@@ -262,6 +262,110 @@ class ParseDocumentInvariantTests(unittest.TestCase):
         self.assertEqual(envelope["error"]["code"], "ERROR_RATE_LIMIT_EXCEEDED")
         self.assertEqual(envelope["error"]["details"]["retryAfterSeconds"], 30)
 
+    def test_payload_size_limit_rejects_before_dispatch_with_canonical_error(self):
+        store = self.module.InMemoryParseDocumentStore()
+        document = store.register_uploaded_document(
+            workspace_id="ws-2",
+            actor_id="actor-2",
+            file_url="https://storage.example.com/uploads/doc-8.png",
+        )
+
+        decision = store.start_parse(
+            workspace_id="ws-2",
+            actor_id="actor-2",
+            file_url=document.file_url,
+            authenticated=True,
+            request_id="req-14",
+            payload_size_bytes=10485761,
+            payload_size_limit_bytes=10485760,
+        )
+
+        self.assertEqual(decision.action, "reject")
+        self.assertEqual(decision.status_code, 413)
+        self.assertEqual(decision.reason, "payload_size_exceeded")
+        self.assertEqual(decision.error_code, "ERROR_PAYLOAD_TOO_LARGE")
+        self.assertEqual(store.get_document(document.file_url).status, "UPLOADED")
+        self.assertIsNone(store.last_dispatch_payload())
+        audit_event = store.last_guardrail_audit_event()
+        self.assertEqual(audit_event["limit_name"], "payload_size_bytes")
+        self.assertEqual(audit_event["observed_value"], 10485761)
+        self.assertEqual(audit_event["limit_value"], 10485760)
+
+        guardrail = self.module.evaluate_parse_guardrail(
+            request_id="req-14",
+            workspace_id="ws-2",
+            actor_id="actor-2",
+            payload_size_bytes=10485761,
+            payload_size_limit_bytes=10485760,
+        )
+        envelope = self.module.build_guardrail_error_envelope(
+            guardrail,
+            request_id="req-14",
+        )
+        self.assertEqual(envelope["error"]["code"], "ERROR_PAYLOAD_TOO_LARGE")
+        self.assertEqual(envelope["error"]["details"]["payloadSizeBytes"], 10485761)
+        self.assertEqual(
+            envelope["error"]["details"]["maxPayloadSizeBytes"], 10485760
+        )
+
+    def test_page_count_limit_rejects_before_dispatch(self):
+        store = self.module.InMemoryParseDocumentStore()
+        document = store.register_uploaded_document(
+            workspace_id="ws-3",
+            actor_id="actor-3",
+            file_url="https://storage.example.com/uploads/doc-9.png",
+        )
+
+        decision = store.start_parse(
+            workspace_id="ws-3",
+            actor_id="actor-3",
+            file_url=document.file_url,
+            authenticated=True,
+            request_id="req-15",
+            page_count=11,
+            max_page_count=10,
+        )
+
+        self.assertEqual(decision.action, "reject")
+        self.assertEqual(decision.status_code, 422)
+        self.assertEqual(decision.reason, "page_count_exceeded")
+        self.assertEqual(decision.error_code, "ERROR_PAGE_COUNT_LIMIT_EXCEEDED")
+        self.assertEqual(store.get_document(document.file_url).status, "UPLOADED")
+        self.assertIsNone(store.last_dispatch_payload())
+        audit_event = store.last_guardrail_audit_event()
+        self.assertEqual(audit_event["limit_name"], "page_count")
+        self.assertEqual(audit_event["observed_value"], 11)
+        self.assertEqual(audit_event["limit_value"], 10)
+
+    def test_timeout_budget_rejects_before_dispatch(self):
+        store = self.module.InMemoryParseDocumentStore()
+        document = store.register_uploaded_document(
+            workspace_id="ws-4",
+            actor_id="actor-4",
+            file_url="https://storage.example.com/uploads/doc-10.png",
+        )
+
+        decision = store.start_parse(
+            workspace_id="ws-4",
+            actor_id="actor-4",
+            file_url=document.file_url,
+            authenticated=True,
+            request_id="req-16",
+            elapsed_seconds=16,
+            timeout_budget_seconds=15,
+        )
+
+        self.assertEqual(decision.action, "reject")
+        self.assertEqual(decision.status_code, 408)
+        self.assertEqual(decision.reason, "timeout_exceeded")
+        self.assertEqual(decision.error_code, "ERROR_REQUEST_TIMEOUT")
+        self.assertEqual(store.get_document(document.file_url).status, "UPLOADED")
+        self.assertIsNone(store.last_dispatch_payload())
+        audit_event = store.last_guardrail_audit_event()
+        self.assertEqual(audit_event["limit_name"], "timeout_seconds")
+        self.assertEqual(audit_event["observed_value"], 16)
+        self.assertEqual(audit_event["limit_value"], 15)
+
     def test_quota_guard_rejects_before_dispatch_and_keeps_auditability(self):
         store = self.module.InMemoryParseDocumentStore()
         document = store.register_uploaded_document(

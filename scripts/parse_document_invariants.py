@@ -40,6 +40,9 @@ BLOCKED_PUBLIC_KEY_FRAGMENTS = (
 )
 
 GUARDRAIL_ERROR_MESSAGES = {
+    "ERROR_PAYLOAD_TOO_LARGE": "Request payload exceeds the configured size limit",
+    "ERROR_PAGE_COUNT_LIMIT_EXCEEDED": "Document page count exceeds the configured page limit",
+    "ERROR_REQUEST_TIMEOUT": "Request exceeded the configured timeout budget",
     "ERROR_RATE_LIMIT_EXCEEDED": "Rate limit exceeded for this endpoint",
     "ERROR_QUOTA_EXCEEDED": "Workspace quota exceeded for this endpoint",
 }
@@ -78,6 +81,7 @@ class GuardrailDecision:
     status_code: int
     reason: str
     error_code: str | None = None
+    details: dict[str, object] | None = None
     retry_after_seconds: int | None = None
     audit_event: dict[str, object] | None = None
 
@@ -135,8 +139,11 @@ def _build_guardrail_audit_event(
     reason: str,
     error_code: str | None = None,
     retry_after_seconds: int | None = None,
+    limit_name: str | None = None,
+    observed_value: int | None = None,
+    limit_value: int | None = None,
 ) -> dict[str, object]:
-    return {
+    audit_event = {
         "request_id": request_id,
         "workspace_id": workspace_id,
         "actor_id": actor_id,
@@ -147,6 +154,13 @@ def _build_guardrail_audit_event(
         "retry_after_seconds": retry_after_seconds,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
+    if limit_name is not None:
+        audit_event["limit_name"] = limit_name
+    if observed_value is not None:
+        audit_event["observed_value"] = observed_value
+    if limit_value is not None:
+        audit_event["limit_value"] = limit_value
+    return audit_event
 
 
 def evaluate_parse_guardrail(
@@ -154,6 +168,12 @@ def evaluate_parse_guardrail(
     request_id: str,
     workspace_id: str,
     actor_id: str,
+    payload_size_bytes: int | None = None,
+    payload_size_limit_bytes: int | None = None,
+    page_count: int | None = None,
+    max_page_count: int | None = None,
+    elapsed_seconds: int | None = None,
+    timeout_budget_seconds: int | None = None,
     rate_limit_remaining: int | None = None,
     quota_remaining: int | None = None,
     retry_after_seconds: int | None = None,
@@ -161,6 +181,22 @@ def evaluate_parse_guardrail(
     request_id = _require_non_empty(request_id, "request_id")
     workspace_id = _require_non_empty(workspace_id, "workspace_id")
     actor_id = _require_non_empty(actor_id, "actor_id")
+    payload_size_bytes = _normalize_optional_non_negative_int(
+        payload_size_bytes, "payload_size_bytes"
+    )
+    payload_size_limit_bytes = _normalize_optional_non_negative_int(
+        payload_size_limit_bytes, "payload_size_limit_bytes"
+    )
+    page_count = _normalize_optional_non_negative_int(page_count, "page_count")
+    max_page_count = _normalize_optional_non_negative_int(
+        max_page_count, "max_page_count"
+    )
+    elapsed_seconds = _normalize_optional_non_negative_int(
+        elapsed_seconds, "elapsed_seconds"
+    )
+    timeout_budget_seconds = _normalize_optional_non_negative_int(
+        timeout_budget_seconds, "timeout_budget_seconds"
+    )
     rate_limit_remaining = _normalize_optional_non_negative_int(
         rate_limit_remaining, "rate_limit_remaining"
     )
@@ -170,6 +206,90 @@ def evaluate_parse_guardrail(
     retry_after_seconds = _normalize_optional_non_negative_int(
         retry_after_seconds, "retry_after_seconds"
     )
+
+    if (
+        payload_size_bytes is not None
+        and payload_size_limit_bytes is not None
+        and payload_size_bytes > payload_size_limit_bytes
+    ):
+        return GuardrailDecision(
+            action="reject",
+            status_code=413,
+            reason="payload_size_exceeded",
+            error_code="ERROR_PAYLOAD_TOO_LARGE",
+            details={
+                "payloadSizeBytes": payload_size_bytes,
+                "maxPayloadSizeBytes": payload_size_limit_bytes,
+            },
+            audit_event=_build_guardrail_audit_event(
+                request_id=request_id,
+                workspace_id=workspace_id,
+                actor_id=actor_id,
+                endpoint=PARSE_ENDPOINT,
+                decision="reject",
+                reason="payload_size_exceeded",
+                error_code="ERROR_PAYLOAD_TOO_LARGE",
+                limit_name="payload_size_bytes",
+                observed_value=payload_size_bytes,
+                limit_value=payload_size_limit_bytes,
+            ),
+        )
+
+    if (
+        page_count is not None
+        and max_page_count is not None
+        and page_count > max_page_count
+    ):
+        return GuardrailDecision(
+            action="reject",
+            status_code=422,
+            reason="page_count_exceeded",
+            error_code="ERROR_PAGE_COUNT_LIMIT_EXCEEDED",
+            details={
+                "pageCount": page_count,
+                "maxPageCount": max_page_count,
+            },
+            audit_event=_build_guardrail_audit_event(
+                request_id=request_id,
+                workspace_id=workspace_id,
+                actor_id=actor_id,
+                endpoint=PARSE_ENDPOINT,
+                decision="reject",
+                reason="page_count_exceeded",
+                error_code="ERROR_PAGE_COUNT_LIMIT_EXCEEDED",
+                limit_name="page_count",
+                observed_value=page_count,
+                limit_value=max_page_count,
+            ),
+        )
+
+    if (
+        elapsed_seconds is not None
+        and timeout_budget_seconds is not None
+        and elapsed_seconds > timeout_budget_seconds
+    ):
+        return GuardrailDecision(
+            action="reject",
+            status_code=408,
+            reason="timeout_exceeded",
+            error_code="ERROR_REQUEST_TIMEOUT",
+            details={
+                "elapsedSeconds": elapsed_seconds,
+                "timeoutBudgetSeconds": timeout_budget_seconds,
+            },
+            audit_event=_build_guardrail_audit_event(
+                request_id=request_id,
+                workspace_id=workspace_id,
+                actor_id=actor_id,
+                endpoint=PARSE_ENDPOINT,
+                decision="reject",
+                reason="timeout_exceeded",
+                error_code="ERROR_REQUEST_TIMEOUT",
+                limit_name="timeout_seconds",
+                observed_value=elapsed_seconds,
+                limit_value=timeout_budget_seconds,
+            ),
+        )
 
     if rate_limit_remaining == 0:
         return GuardrailDecision(
@@ -267,6 +387,8 @@ def build_guardrail_error_envelope(
     details: dict[str, object] = {"requestId": request_id}
     if decision.retry_after_seconds is not None:
         details["retryAfterSeconds"] = decision.retry_after_seconds
+    if decision.details is not None:
+        details.update(decision.details)
 
     envelope = {
         "error": {
@@ -438,6 +560,12 @@ class InMemoryParseDocumentStore:
         request_id: str,
         force_ocr: bool = False,
         provider_hint: str | None = None,
+        payload_size_bytes: int | None = None,
+        payload_size_limit_bytes: int | None = None,
+        page_count: int | None = None,
+        max_page_count: int | None = None,
+        elapsed_seconds: int | None = None,
+        timeout_budget_seconds: int | None = None,
         rate_limit_remaining: int | None = None,
         quota_remaining: int | None = None,
         retry_after_seconds: int | None = None,
@@ -461,6 +589,12 @@ class InMemoryParseDocumentStore:
                 request_id=request_id,
                 workspace_id=workspace_id,
                 actor_id=actor_id,
+                payload_size_bytes=payload_size_bytes,
+                payload_size_limit_bytes=payload_size_limit_bytes,
+                page_count=page_count,
+                max_page_count=max_page_count,
+                elapsed_seconds=elapsed_seconds,
+                timeout_budget_seconds=timeout_budget_seconds,
                 rate_limit_remaining=rate_limit_remaining,
                 quota_remaining=quota_remaining,
                 retry_after_seconds=retry_after_seconds,
