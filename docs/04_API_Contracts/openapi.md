@@ -45,10 +45,12 @@
    - `Idempotency-Key: <uuid>` (Bắt buộc cho `POST /v2/render`)
    - `X-Signature-Timestamp: <unix_ms>` (Bắt buộc cho webhook callback verification)
    - `X-Signature: <hmac_sha256>` (Bắt buộc cho webhook callback verification)
+   - Mọi response public `/v2/` phải phát `X-TextBridge-Compatibility: backward-safe` như tín hiệu tương thích ngược mang tính thông tin, không đổi payload semantics.
 2. **Response Envelope (Cấu trúc phản hồi)**:
-    - Thành công: `{ "data": ..., "meta": ... }`
-    - Lỗi: `{ "error": { "code": "ERROR_*", "message": "...", "details": {...} } }`
-    - Header điều phối polling: `Retry-After: <seconds>` có thể xuất hiện trên `GET /v2/jobs/{jobId}` khi job còn `PENDING|RUNNING` hoặc khi backend cần dãn tải (backpressure).
+     - Thành công: `{ "data": ..., "meta": ... }`
+     - Lỗi: `{ "error": { "code": "ERROR_*", "message": "...", "details": {...} } }`
+     - Header điều phối polling: `Retry-After: <seconds>` có thể xuất hiện trên `GET /v2/jobs/{jobId}` khi job còn `PENDING|RUNNING` hoặc khi backend cần dãn tải (backpressure).
+     - Khi một endpoint `/v2/` bước vào giai đoạn deprecation, cả success và error responses phải phát `Deprecation`, `Sunset`, và `Link: <...>; rel="deprecation"` theo cùng lịch công bố.
 3. **Canonical Anchor Contract (Giao ước điểm neo chuẩn)**:
    - Cú pháp markdown chỉnh sửa được: `[Text]{#block_id}`.
 4. **Naming Convention (Quy ước đặt tên)**:
@@ -319,6 +321,17 @@ Các cảnh báo có thể xuất hiện tại các trường `layout.warnings`,
 2. Nếu có `Retry-After`, client phải dùng giá trị này làm `nextPollInMs`; chỉ fallback cadence cục bộ khi header vắng mặt.
 3. `Retry-After` không thay đổi semantics vòng đời job (`PENDING|RUNNING|COMPLETED|FAILED`), chỉ điều phối tần suất truy vấn.
 4. Backend được phép tăng/giảm `Retry-After` theo queue pressure nhưng vẫn phải đảm bảo khả năng quan sát trạng thái gần thời gian thực cho UX.
+
+---
+
+## 6.7 Compatibility and Deprecation Header Contract
+
+1. Tất cả response public thuộc `/v2/` phải phát `X-TextBridge-Compatibility: backward-safe` để khẳng định thay đổi runtime hiện tại vẫn giữ backward-safe semantics cho client đang dùng V2.1.
+2. Header compatibility này chỉ mang tính thông tin; client không được coi việc thiếu header như lý do để đổi semantics của payload hoặc flow.
+3. Khi một route `/v2/` được đưa vào lộ trình deprecation, response phải bổ sung `Deprecation: @<unix_epoch_seconds>` và `Sunset: <HTTP-date GMT>`.
+4. `Sunset` phải luôn muộn hơn `Deprecation` để bảo toàn warning window trước khi chấm dứt hỗ trợ.
+5. Response deprecation phải kèm `Link: <...>; rel="deprecation"; type="text/markdown"` trỏ đến migration guidance hoặc release notes chuẩn.
+6. Chính sách header phải nhất quán giữa success và error flows để client/proxy không cần suy luận khác nhau theo status code.
 
 ---
 

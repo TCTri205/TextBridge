@@ -131,7 +131,7 @@
 
 - **T0**: Chốt các giao ước (contracts) và danh sách đăng ký (registry).
 - **T+30 ngày**: Ra mắt phiên bản Beta cho `/v2/`.
-- **T+60 ngày**: Bắt đầu phát cảnh báo ngừng hỗ trợ (deprecation warning) cho `/v1/`.
+- **T+60 ngày**: Bắt đầu phát cảnh báo ngừng hỗ trợ (deprecation warning) cho `/v1/`; các response bị deprecate phải phát `Deprecation`, `Sunset`, và `Link` tới migration guidance.
 - **T+90 ngày**: Chính thức đóng phiên bản `/v1/` theo chính sách phát hành.
 
 ---
@@ -145,3 +145,4 @@
 5. Bắt buộc triển khai deterministic manifest và webhook security rules trước khi đóng `/v1/`.
 6. Bắt buộc pass race/lease/idempotency suite và memory pressure/OOM safety suite trước khi đóng `/v1/`.
 7. Trong suốt migration, mọi diễn giải về hạng mục `Mandatory / Simplified / Deferred` phải bám theo [MVP_Hardening_Decisions.md](../02_Architecture/MVP_Hardening_Decisions.md).
+8. Trong suốt warning window, các response `/v2/` vẫn phải giữ `X-TextBridge-Compatibility: backward-safe`; deprecation headers chỉ bổ sung tín hiệu vòng đời, không được đổi semantics hiện hữu của payload.

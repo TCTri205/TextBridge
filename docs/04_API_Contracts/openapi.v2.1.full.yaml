@@ -36,6 +36,15 @@ paths:
       responses:
         '200':
           description: Upload URL created
+          headers:
+            X-TextBridge-Compatibility:
+              $ref: '#/components/headers/XTextBridgeCompatibility'
+            Deprecation:
+              $ref: '#/components/headers/Deprecation'
+            Sunset:
+              $ref: '#/components/headers/Sunset'
+            Link:
+              $ref: '#/components/headers/DeprecationLink'
           content:
             application/json:
               schema:
@@ -59,6 +68,15 @@ paths:
       responses:
         '202':
           description: Parse accepted
+          headers:
+            X-TextBridge-Compatibility:
+              $ref: '#/components/headers/XTextBridgeCompatibility'
+            Deprecation:
+              $ref: '#/components/headers/Deprecation'
+            Sunset:
+              $ref: '#/components/headers/Sunset'
+            Link:
+              $ref: '#/components/headers/DeprecationLink'
           content:
             application/json:
               schema:
@@ -68,6 +86,15 @@ paths:
         '403': { $ref: '#/components/responses/ForbiddenError' }
         '429':
           description: Parse request rejected by rate-limit or quota guard
+          headers:
+            X-TextBridge-Compatibility:
+              $ref: '#/components/headers/XTextBridgeCompatibility'
+            Deprecation:
+              $ref: '#/components/headers/Deprecation'
+            Sunset:
+              $ref: '#/components/headers/Sunset'
+            Link:
+              $ref: '#/components/headers/DeprecationLink'
           content:
             application/json:
               schema:
@@ -107,6 +134,15 @@ paths:
       responses:
         '200':
           description: Document list
+          headers:
+            X-TextBridge-Compatibility:
+              $ref: '#/components/headers/XTextBridgeCompatibility'
+            Deprecation:
+              $ref: '#/components/headers/Deprecation'
+            Sunset:
+              $ref: '#/components/headers/Sunset'
+            Link:
+              $ref: '#/components/headers/DeprecationLink'
           content:
             application/json:
               schema:
@@ -124,6 +160,15 @@ paths:
       responses:
         '200':
           description: History payload
+          headers:
+            X-TextBridge-Compatibility:
+              $ref: '#/components/headers/XTextBridgeCompatibility'
+            Deprecation:
+              $ref: '#/components/headers/Deprecation'
+            Sunset:
+              $ref: '#/components/headers/Sunset'
+            Link:
+              $ref: '#/components/headers/DeprecationLink'
           content:
             application/json:
               schema:
@@ -142,6 +187,15 @@ paths:
       responses:
         '200':
           description: Current layout
+          headers:
+            X-TextBridge-Compatibility:
+              $ref: '#/components/headers/XTextBridgeCompatibility'
+            Deprecation:
+              $ref: '#/components/headers/Deprecation'
+            Sunset:
+              $ref: '#/components/headers/Sunset'
+            Link:
+              $ref: '#/components/headers/DeprecationLink'
           content:
             application/json:
               schema:
@@ -165,6 +219,15 @@ paths:
       responses:
         '200':
           description: Patched snapshot
+          headers:
+            X-TextBridge-Compatibility:
+              $ref: '#/components/headers/XTextBridgeCompatibility'
+            Deprecation:
+              $ref: '#/components/headers/Deprecation'
+            Sunset:
+              $ref: '#/components/headers/Sunset'
+            Link:
+              $ref: '#/components/headers/DeprecationLink'
           content:
             application/json:
               schema:
@@ -175,6 +238,15 @@ paths:
         '404': { $ref: '#/components/responses/NotFoundError' }
         '409':
           description: Snapshot conflict
+          headers:
+            X-TextBridge-Compatibility:
+              $ref: '#/components/headers/XTextBridgeCompatibility'
+            Deprecation:
+              $ref: '#/components/headers/Deprecation'
+            Sunset:
+              $ref: '#/components/headers/Sunset'
+            Link:
+              $ref: '#/components/headers/DeprecationLink'
           content:
             application/json:
               schema:
@@ -209,6 +281,15 @@ paths:
       responses:
         '200':
           description: Blocks payload
+          headers:
+            X-TextBridge-Compatibility:
+              $ref: '#/components/headers/XTextBridgeCompatibility'
+            Deprecation:
+              $ref: '#/components/headers/Deprecation'
+            Sunset:
+              $ref: '#/components/headers/Sunset'
+            Link:
+              $ref: '#/components/headers/DeprecationLink'
           content:
             application/json:
               schema:
@@ -233,6 +314,15 @@ paths:
       responses:
         '202':
           description: Render job accepted
+          headers:
+            X-TextBridge-Compatibility:
+              $ref: '#/components/headers/XTextBridgeCompatibility'
+            Deprecation:
+              $ref: '#/components/headers/Deprecation'
+            Sunset:
+              $ref: '#/components/headers/Sunset'
+            Link:
+              $ref: '#/components/headers/DeprecationLink'
           content:
             application/json:
               schema:
@@ -243,6 +333,15 @@ paths:
         '404': { $ref: '#/components/responses/NotFoundError' }
         '409':
           description: Idempotency or active-job conflict
+          headers:
+            X-TextBridge-Compatibility:
+              $ref: '#/components/headers/XTextBridgeCompatibility'
+            Deprecation:
+              $ref: '#/components/headers/Deprecation'
+            Sunset:
+              $ref: '#/components/headers/Sunset'
+            Link:
+              $ref: '#/components/headers/DeprecationLink'
           content:
             application/json:
               schema:
@@ -266,6 +365,15 @@ paths:
                         idempotencyKey: 7f18fa66-1a0e-4b8e-8f4c-48d3e7be2adb
         '429':
           description: Render request rejected by rate-limit or quota guard
+          headers:
+            X-TextBridge-Compatibility:
+              $ref: '#/components/headers/XTextBridgeCompatibility'
+            Deprecation:
+              $ref: '#/components/headers/Deprecation'
+            Sunset:
+              $ref: '#/components/headers/Sunset'
+            Link:
+              $ref: '#/components/headers/DeprecationLink'
           content:
             application/json:
               schema:
@@ -298,6 +406,14 @@ paths:
         '200':
           description: Render job detail
           headers:
+            X-TextBridge-Compatibility:
+              $ref: '#/components/headers/XTextBridgeCompatibility'
+            Deprecation:
+              $ref: '#/components/headers/Deprecation'
+            Sunset:
+              $ref: '#/components/headers/Sunset'
+            Link:
+              $ref: '#/components/headers/DeprecationLink'
             Retry-After:
               description: Polling hint in seconds when server applies backpressure.
               schema: { type: integer, minimum: 1 }
@@ -339,34 +455,113 @@ components:
       in: path
       required: true
       schema: { type: string }
+  headers:
+    XTextBridgeCompatibility:
+      description: |
+        Informational backward-safety signal for every public `/v2/` response.
+        Value remains `backward-safe` while the route preserves V2.1 payload semantics.
+      schema:
+        type: string
+        enum: [backward-safe]
+    Deprecation:
+      description: |
+        Optional lifecycle signal for deprecated `/v2/` routes, encoded as `@<unix_epoch_seconds>`.
+        When present, it must be emitted on both success and error flows for the deprecated route.
+      schema:
+        type: string
+        pattern: '^@[0-9]+$'
+    Sunset:
+      description: |
+        Optional HTTP-date indicating when support is scheduled to end for the deprecated route.
+        `Sunset` must be later than the `Deprecation` timestamp.
+      schema:
+        type: string
+    DeprecationLink:
+      description: Optional migration guidance link for deprecated `/v2/` routes.
+      schema:
+        type: string
   responses:
     BadRequestError:
       description: Bad request
+      headers:
+        X-TextBridge-Compatibility:
+          $ref: '#/components/headers/XTextBridgeCompatibility'
+        Deprecation:
+          $ref: '#/components/headers/Deprecation'
+        Sunset:
+          $ref: '#/components/headers/Sunset'
+        Link:
+          $ref: '#/components/headers/DeprecationLink'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponseV2' }
     UnauthorizedError:
       description: Unauthorized
+      headers:
+        X-TextBridge-Compatibility:
+          $ref: '#/components/headers/XTextBridgeCompatibility'
+        Deprecation:
+          $ref: '#/components/headers/Deprecation'
+        Sunset:
+          $ref: '#/components/headers/Sunset'
+        Link:
+          $ref: '#/components/headers/DeprecationLink'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponseV2' }
     ForbiddenError:
       description: Forbidden
+      headers:
+        X-TextBridge-Compatibility:
+          $ref: '#/components/headers/XTextBridgeCompatibility'
+        Deprecation:
+          $ref: '#/components/headers/Deprecation'
+        Sunset:
+          $ref: '#/components/headers/Sunset'
+        Link:
+          $ref: '#/components/headers/DeprecationLink'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponseV2' }
     TooManyRequestsError:
       description: Request rejected by rate-limit or quota guard
+      headers:
+        X-TextBridge-Compatibility:
+          $ref: '#/components/headers/XTextBridgeCompatibility'
+        Deprecation:
+          $ref: '#/components/headers/Deprecation'
+        Sunset:
+          $ref: '#/components/headers/Sunset'
+        Link:
+          $ref: '#/components/headers/DeprecationLink'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponseV2' }
     NotFoundError:
       description: Not found
+      headers:
+        X-TextBridge-Compatibility:
+          $ref: '#/components/headers/XTextBridgeCompatibility'
+        Deprecation:
+          $ref: '#/components/headers/Deprecation'
+        Sunset:
+          $ref: '#/components/headers/Sunset'
+        Link:
+          $ref: '#/components/headers/DeprecationLink'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponseV2' }
     MappingFailedError:
       description: Anchor mapping validation failed
+      headers:
+        X-TextBridge-Compatibility:
+          $ref: '#/components/headers/XTextBridgeCompatibility'
+        Deprecation:
+          $ref: '#/components/headers/Deprecation'
+        Sunset:
+          $ref: '#/components/headers/Sunset'
+        Link:
+          $ref: '#/components/headers/DeprecationLink'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponseV2' }
