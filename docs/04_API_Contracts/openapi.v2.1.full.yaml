@@ -463,6 +463,20 @@ components:
       schema:
         type: string
         enum: [backward-safe]
+    XSignatureTimestamp:
+      description: |
+        Unix timestamp in milliseconds attached to signed webhook callback requests.
+        Receivers verify this header alongside `X-Signature`.
+      schema:
+        type: string
+        pattern: '^[0-9]{13}$'
+    XSignature:
+      description: |
+        Hex-encoded HMAC-SHA256 for the webhook callback request body.
+        This header signs the canonical callback payload together with `X-Signature-Timestamp`.
+      schema:
+        type: string
+        pattern: '^[A-Fa-f0-9]{64}$'
     Deprecation:
       description: |
         Optional lifecycle signal for deprecated `/v2/` routes, encoded as `@<unix_epoch_seconds>`.
@@ -892,7 +906,79 @@ components:
         renderMode: { $ref: '#/components/schemas/RenderModeV2' }
         qualityMode: { $ref: '#/components/schemas/QualityModeV2' }
         domainProfile: { $ref: '#/components/schemas/DomainProfileV2' }
-        webhookUrl: { type: [string, 'null'] }
+        webhookUrl:
+          type: [string, 'null']
+          format: uri
+          description: |
+            Optional terminal callback destination.
+            When configured, TextBridge sends `WebhookCallbackRequestV2` bodies signed with
+            `X-Signature` and `X-Signature-Timestamp`.
+    WebhookCallbackEventTypeV2:
+      type: string
+      enum: [RENDER.COMPLETED, RENDER.FAILED]
+    WebhookCompletedPayloadV2:
+      type: object
+      additionalProperties: false
+      required: [jobId, snapshotId, status, resultUrl]
+      properties:
+        jobId: { type: string }
+        snapshotId: { type: string }
+        status:
+          type: string
+          const: COMPLETED
+        resultUrl:
+          type: string
+          format: uri
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/WarningV2' }
+    WebhookFailedPayloadV2:
+      type: object
+      additionalProperties: false
+      required: [jobId, snapshotId, status, error]
+      properties:
+        jobId: { type: string }
+        snapshotId: { type: string }
+        status:
+          type: string
+          const: FAILED
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/WarningV2' }
+        error: { $ref: '#/components/schemas/ErrorObjectV2' }
+    WebhookCompletedCallbackV2:
+      type: object
+      additionalProperties: false
+      required: [eventType, deliveryId, attemptNo, payload]
+      properties:
+        eventType:
+          type: string
+          const: RENDER.COMPLETED
+        deliveryId: { type: string }
+        attemptNo:
+          type: integer
+          minimum: 1
+        payload: { $ref: '#/components/schemas/WebhookCompletedPayloadV2' }
+    WebhookFailedCallbackV2:
+      type: object
+      additionalProperties: false
+      required: [eventType, deliveryId, attemptNo, payload]
+      properties:
+        eventType:
+          type: string
+          const: RENDER.FAILED
+        deliveryId: { type: string }
+        attemptNo:
+          type: integer
+          minimum: 1
+        payload: { $ref: '#/components/schemas/WebhookFailedPayloadV2' }
+    WebhookCallbackRequestV2:
+      description: |
+        Callback request body sent to the configured `webhookUrl` for terminal render outcomes.
+        The callback is signed with `X-Signature` and `X-Signature-Timestamp`.
+      oneOf:
+        - $ref: '#/components/schemas/WebhookCompletedCallbackV2'
+        - $ref: '#/components/schemas/WebhookFailedCallbackV2'
     DocumentSummaryV2:
       type: object
       additionalProperties: false
