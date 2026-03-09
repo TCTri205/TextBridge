@@ -913,6 +913,11 @@ components:
             Optional terminal callback destination.
             When configured, TextBridge sends `WebhookCallbackRequestV2` bodies signed with
             `X-Signature` and `X-Signature-Timestamp`.
+            Callback delivery uses an internal exponential backoff policy with jitter,
+            `maxAttempts = 3`, and transitions the delivery record to `DEAD_LETTER`
+            when retryable failures exhaust the budget or a non-retryable failure occurs.
+            Callback delivery retries never change the terminal render outcome already
+            committed for the job.
     WebhookCallbackEventTypeV2:
       type: string
       enum: [RENDER.COMPLETED, RENDER.FAILED]
@@ -976,6 +981,10 @@ components:
       description: |
         Callback request body sent to the configured `webhookUrl` for terminal render outcomes.
         The callback is signed with `X-Signature` and `X-Signature-Timestamp`.
+        Delivery attempts use exponential backoff with jitter under the internal
+        callback-delivery pipeline, capped at `maxAttempts = 3`; exhausted or
+        non-retryable failures move the delivery into `DEAD_LETTER` without
+        rolling back the terminal render lifecycle.
       oneOf:
         - $ref: '#/components/schemas/WebhookCompletedCallbackV2'
         - $ref: '#/components/schemas/WebhookFailedCallbackV2'
