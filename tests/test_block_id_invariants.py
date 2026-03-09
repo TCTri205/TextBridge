@@ -1,4 +1,5 @@
 import copy
+import dataclasses
 import importlib.util
 import pathlib
 import random
@@ -139,6 +140,43 @@ class BlockIdInvariantTests(unittest.TestCase):
             [item.block_id for item in first],
             [item.block_id for item in second],
         )
+
+    def test_manifest_identity_payload_is_complete_and_rejects_missing_fields(self):
+        manifest = self.make_manifest()
+
+        self.assertEqual(
+            manifest.identity_payload(),
+            {
+                "adapterVersion": "adapter-v1",
+                "algoVersion": "block-id-v1",
+                "domainProfile": "UI",
+                "inpaintPolicyVersion": "inpaint-v1",
+                "layoutPolicyVersion": "layout-v2",
+                "provider": "external-ocr",
+                "providerModelVersion": "ocr-2026-03",
+                "providerPayloadVersion": "2026-03-01",
+                "renderPolicyVersion": "render-v1",
+                "runtimeFingerprint": "linux-x86_64:cpu-8gb:libhash-123",
+            },
+        )
+
+        required_fields = (
+            "provider",
+            "provider_model_version",
+            "provider_payload_version",
+            "adapter_version",
+            "layout_policy_version",
+            "inpaint_policy_version",
+            "render_policy_version",
+            "algo_version",
+            "domain_profile",
+            "runtime_fingerprint",
+        )
+        for field_name in required_fields:
+            with self.subTest(field_name=field_name):
+                invalid_manifest = dataclasses.replace(manifest, **{field_name: "   "})
+                with self.assertRaises(self.module.DeterministicBlockIdError):
+                    invalid_manifest.identity_payload()
 
     def test_text_normalization_preserves_identity_for_semantic_equivalents(self):
         manifest = self.make_manifest()
