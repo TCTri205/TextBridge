@@ -1,0 +1,324 @@
+#!/usr/bin/env python3
+"""Parse endpoint orchestration helpers for E3-S1.
+
+This module encodes the business-level rules for `POST /v2/documents/parse`:
+- only authenticated callers inside the owning workspace/actor scope may start parse,
+- parse start transitions a document from `UPLOADED` to `PARSING`,
+- the public 202 envelope stays public-safe and never leaks provider/runtime internals.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from threading import Lock
+
+
+DOCUMENT_STATUSES = (
+    "UPLOADED",
+    "PARSING",
+    "LAYOUT_READY",
+    "HAS_ACTIVE_RENDER_JOB",
+    "COMPLETED",
+    "FAILED",
+)
+
+PARSE_STARTABLE_STATUSES = {"UPLOADED"}
+
+BLOCKED_PUBLIC_KEY_FRAGMENTS = (
+    "providerpayload",
+    "providerpayloadhash",
+    "providerpayloadref",
+    "providerpayloadurl",
+    "rawpayload",
+    "rawtext",
+    "rawresponse",
+    "leasetoken",
+    "workerlease",
+    "dispatchpayload",
+    "internal",
+)
+
+
+class ParseDocumentInvariantError(ValueError):
+    """Raised when parse endpoint inputs violate the contract."""
+
+
+@dataclass(frozen=True)
+class ParseDocumentRecord:
+    document_id: str
+    workspace_id: str
+    actor_id: str
+    file_url: str
+    status: str = "UPLOADED"
+    provider_payload_ref: str | None = None
+    provider_payload_hash: str | None = None
+
+
+@dataclass(frozen=True)
+class ParseStartDecision:
+    action: str
+    status_code: int
+    reason: str
+    document: ParseDocumentRecord | None = None
+
+
+def _require_non_empty(value: str, field_name: str) -> str:
+    if not isinstance(value, str):
+        raise ParseDocumentInvariantError(f"{field_name} must be a string")
+    normalized = value.strip()
+    if not normalized:
+        raise ParseDocumentInvariantError(f"{field_name} must be non-empty")
+    return normalized
+
+
+def _require_document_status(status: str) -> str:
+    status = _require_non_empty(status, "status").upper()
+    if status not in DOCUMENT_STATUSES:
+        raise ParseDocumentInvariantError(
+            f"Unknown document status '{status}'. Allowed: {list(DOCUMENT_STATUSES)}"
+        )
+    return status
+
+
+def _require_file_url(file_url: str) -> str:
+    file_url = _require_non_empty(file_url, "file_url")
+    if not (file_url.startswith("https://") or file_url.startswith("http://")):
+        raise ParseDocumentInvariantError("file_url must be an http(s) URL")
+    return file_url
+
+
+def _normalize_optional_string(value: str | None, field_name: str) -> str | None:
+    if value is None:
+        return None
+    return _require_non_empty(value, field_name)
+
+
+def build_parse_accepted_envelope(
+    document: ParseDocumentRecord,
+    *,
+    request_id: str,
+    timestamp: str | None = None,
+) -> dict[str, object]:
+    request_id = _require_non_empty(request_id, "request_id")
+    timestamp = (
+        _require_non_empty(timestamp, "timestamp")
+        if timestamp is not None
+        else datetime.now(timezone.utc).isoformat()
+    )
+    if document.status != "PARSING":
+        raise ParseDocumentInvariantError(
+            "parse accepted envelope requires document status 'PARSING'"
+        )
+
+    envelope = {
+        "data": {
+            "documentId": document.document_id,
+            "status": document.status,
+        },
+        "meta": {
+            "requestId": request_id,
+            "timestamp": timestamp,
+        },
+    }
+    assert_public_parse_response_safe(envelope)
+    return envelope
+
+
+def assert_public_parse_response_safe(payload: dict[str, object]) -> None:
+    if not isinstance(payload, dict):
+        raise ParseDocumentInvariantError("payload must be a dict")
+    _walk_public_payload(payload, path="payload")
+
+
+def _walk_public_payload(value: object, *, path: str) -> None:
+    if isinstance(value, dict):
+        for key, nested in value.items():
+            if not isinstance(key, str):
+                raise ParseDocumentInvariantError(f"{path} keys must be strings")
+            normalized = key.replace("_", "").replace("-", "").lower()
+            if any(fragment in normalized for fragment in BLOCKED_PUBLIC_KEY_FRAGMENTS):
+                raise ParseDocumentInvariantError(
+                    f"{path}.{key} is internal-only and must not be public"
+                )
+            _walk_public_payload(nested, path=f"{path}.{key}")
+        return
+    if isinstance(value, list):
+        for index, item in enumerate(value):
+            _walk_public_payload(item, path=f"{path}[{index}]")
+        return
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return
+    raise ParseDocumentInvariantError(
+        f"{path} contains unsupported value type {type(value).__name__}"
+    )
+
+
+def assert_parse_start_allowed(status: str) -> None:
+    status = _require_document_status(status)
+    if status not in PARSE_STARTABLE_STATUSES:
+        raise ParseDocumentInvariantError(
+            "Parse start rejected: document is not in a parse-startable state "
+            f"(status='{status}')"
+        )
+
+
+def evaluate_parse_start(
+    document: ParseDocumentRecord | None,
+    *,
+    workspace_id: str,
+    actor_id: str,
+    authenticated: bool,
+) -> ParseStartDecision:
+    workspace_id = _require_non_empty(workspace_id, "workspace_id")
+    actor_id = _require_non_empty(actor_id, "actor_id")
+
+    if not authenticated:
+        return ParseStartDecision(
+            action="reject",
+            status_code=401,
+            reason="unauthenticated",
+            document=document,
+        )
+
+    if document is None:
+        return ParseStartDecision(
+            action="reject",
+            status_code=400,
+            reason="unknown_file_url",
+            document=None,
+        )
+
+    if document.workspace_id != workspace_id or document.actor_id != actor_id:
+        return ParseStartDecision(
+            action="reject",
+            status_code=403,
+            reason="forbidden_scope",
+            document=document,
+        )
+
+    try:
+        assert_parse_start_allowed(document.status)
+    except ParseDocumentInvariantError:
+        return ParseStartDecision(
+            action="reject",
+            status_code=400,
+            reason="invalid_document_state",
+            document=document,
+        )
+
+    return ParseStartDecision(
+        action="accept",
+        status_code=202,
+        reason="parse_accepted",
+        document=document,
+    )
+
+
+class InMemoryParseDocumentStore:
+    """Small stateful harness for parse contract tests."""
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._documents: dict[str, ParseDocumentRecord] = {}
+        self._dispatches: list[dict[str, object]] = []
+        self._counter = 0
+
+    def register_uploaded_document(
+        self,
+        *,
+        workspace_id: str,
+        actor_id: str,
+        file_url: str,
+        provider_payload_ref: str | None = None,
+        provider_payload_hash: str | None = None,
+    ) -> ParseDocumentRecord:
+        with self._lock:
+            normalized_file_url = _require_file_url(file_url)
+            if normalized_file_url in self._documents:
+                raise ParseDocumentInvariantError(
+                    f"file_url already registered '{normalized_file_url}'"
+                )
+            self._counter += 1
+            document = ParseDocumentRecord(
+                document_id=f"doc-{self._counter}",
+                workspace_id=_require_non_empty(workspace_id, "workspace_id"),
+                actor_id=_require_non_empty(actor_id, "actor_id"),
+                file_url=normalized_file_url,
+                status="UPLOADED",
+                provider_payload_ref=_normalize_optional_string(
+                    provider_payload_ref, "provider_payload_ref"
+                ),
+                provider_payload_hash=_normalize_optional_string(
+                    provider_payload_hash, "provider_payload_hash"
+                ),
+            )
+            self._documents[normalized_file_url] = document
+            return document
+
+    def get_document(self, file_url: str) -> ParseDocumentRecord:
+        file_url = _require_file_url(file_url)
+        try:
+            return self._documents[file_url]
+        except KeyError as exc:
+            raise ParseDocumentInvariantError(f"Unknown file_url '{file_url}'") from exc
+
+    def last_dispatch_payload(self) -> dict[str, object] | None:
+        with self._lock:
+            return dict(self._dispatches[-1]) if self._dispatches else None
+
+    def start_parse(
+        self,
+        *,
+        workspace_id: str,
+        actor_id: str,
+        file_url: str,
+        authenticated: bool,
+        request_id: str,
+        force_ocr: bool = False,
+        provider_hint: str | None = None,
+    ) -> ParseStartDecision:
+        file_url = _require_file_url(file_url)
+        provider_hint = _normalize_optional_string(provider_hint, "provider_hint")
+
+        with self._lock:
+            document = self._documents.get(file_url)
+            decision = evaluate_parse_start(
+                document,
+                workspace_id=workspace_id,
+                actor_id=actor_id,
+                authenticated=authenticated,
+            )
+            if decision.action != "accept" or decision.document is None:
+                return decision
+
+            updated_document = ParseDocumentRecord(
+                document_id=decision.document.document_id,
+                workspace_id=decision.document.workspace_id,
+                actor_id=decision.document.actor_id,
+                file_url=decision.document.file_url,
+                status="PARSING",
+                provider_payload_ref=decision.document.provider_payload_ref,
+                provider_payload_hash=decision.document.provider_payload_hash,
+            )
+            self._documents[file_url] = updated_document
+            self._dispatches.append(
+                {
+                    "document_id": updated_document.document_id,
+                    "workspace_id": updated_document.workspace_id,
+                    "actor_id": updated_document.actor_id,
+                    "file_url": updated_document.file_url,
+                    "force_ocr": force_ocr,
+                    "provider_hint": provider_hint,
+                    "provider_payload_ref": updated_document.provider_payload_ref,
+                    "provider_payload_hash": updated_document.provider_payload_hash,
+                }
+            )
+
+            build_parse_accepted_envelope(updated_document, request_id=request_id)
+            return ParseStartDecision(
+                action="accept",
+                status_code=202,
+                reason="parse_accepted",
+                document=updated_document,
+            )
