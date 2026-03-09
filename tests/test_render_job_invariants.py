@@ -38,6 +38,9 @@ class RenderJobInvariantTests(unittest.TestCase):
         )
         self.assertEqual(decision.action, "create")
         self.assertIsNotNone(decision.job)
+        self.assertIsNotNone(decision.audit_event)
+        self.assertEqual(decision.audit_event["result_code"], 202)
+        self.assertEqual(decision.audit_event["request_id"], "req-1")
 
     def test_same_scope_and_hash_reuses_active_job(self):
         store = self.module.InMemoryRenderJobStore()
@@ -297,6 +300,7 @@ class RenderJobInvariantTests(unittest.TestCase):
         audit_event = store.last_guardrail_audit_event()
         self.assertEqual(audit_event["endpoint"], "/v2/render")
         self.assertEqual(audit_event["decision"], "reject")
+        self.assertEqual(audit_event["result_code"], 429)
 
         guardrail = self.module.evaluate_render_guardrail(
             request_id="req-15",
@@ -424,6 +428,7 @@ class RenderJobInvariantTests(unittest.TestCase):
         self.assertEqual(audit_event["workspace_id"], "w-quota")
         self.assertEqual(audit_event["request_id"], "req-16")
         self.assertEqual(audit_event["reason"], "quota_exceeded")
+        self.assertEqual(audit_event["result_code"], 429)
 
 
 if __name__ == "__main__":

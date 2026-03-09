@@ -45,6 +45,9 @@ class ParseDocumentInvariantTests(unittest.TestCase):
         self.assertEqual(decision.status_code, 202)
         self.assertEqual(decision.document.status, "PARSING")
         self.assertEqual(store.get_document(document.file_url).status, "PARSING")
+        audit_event = store.last_guardrail_audit_event()
+        self.assertEqual(audit_event["result_code"], 202)
+        self.assertEqual(audit_event["request_id"], "req-1")
 
     def test_success_envelope_stays_public_safe(self):
         document = self.module.ParseDocumentRecord(
@@ -247,6 +250,7 @@ class ParseDocumentInvariantTests(unittest.TestCase):
         self.assertIsNone(store.last_dispatch_payload())
         self.assertEqual(store.last_guardrail_audit_event()["endpoint"], "/v2/documents/parse")
         self.assertEqual(store.last_guardrail_audit_event()["decision"], "reject")
+        self.assertEqual(store.last_guardrail_audit_event()["result_code"], 429)
 
         guardrail = self.module.evaluate_parse_guardrail(
             request_id="req-12",
@@ -393,6 +397,7 @@ class ParseDocumentInvariantTests(unittest.TestCase):
         self.assertEqual(audit_event["workspace_id"], "ws-9")
         self.assertEqual(audit_event["request_id"], "req-13")
         self.assertEqual(audit_event["reason"], "quota_exceeded")
+        self.assertEqual(audit_event["result_code"], 429)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 # TextBridge V2.1 JSON Schemas
 
-Machine-readable JSON Schema bundle for `/v2/` public contracts.
+Machine-readable JSON Schema bundle for `/v2/` public contracts and adjacent audit evidence contracts.
 
 ## Files
 
@@ -16,10 +16,12 @@ Machine-readable JSON Schema bundle for `/v2/` public contracts.
 - `document-list-data.v2.schema.json`
 - `document-history.v2.schema.json`
 - `blocks-data.v2.schema.json`
+- `api-audit-log-event.v2.schema.json`: internal audit event schema for release-critical `/v2` request traces.
 
 ## Notes
 
 - Draft: JSON Schema 2020-12.
 - API payload casing is `camelCase`.
+- Internal audit event fixtures may use `snake_case` when they model operational telemetry rather than public payloads.
 - `ERROR_*` and `WARN_*` values are locked to canonical registry.
 - For full endpoint mapping and envelopes, see `../openapi.v2.1.full.yaml`.

@@ -9,6 +9,7 @@ Provide a repeatable validation recipe for TextBridge V2.1 JSON Schemas so BE/FE
 ## Scope
 
 - Validate sample payloads against schema bundle in `docs/04_API_Contracts/jsonschema/`
+- Cover both public contract payloads and operational audit-event fixtures tied to release evidence
 - Run locally and in CI
 - Cover both pass and fail cases
 
@@ -91,6 +92,10 @@ Recommended policy:
 10. `error-response.v2.schema.json`
    - valid: `valid_error_snapshot_conflict.json`
    - invalid: `invalid_error_unknown_code.json`
+11. `api-audit-log-event.v2.schema.json`
+   - valid: `valid_api_audit_log_event_allow.json`
+   - valid: `valid_api_audit_log_event_reject.json`
+   - invalid: `invalid_api_audit_log_event_missing_result_code.json`
 
 ---
 
@@ -104,6 +109,7 @@ When a test fails:
    - `jsonschema/*.json`
    - `Frontend_Interface_Contracts_V21.md`
    - `Enums_and_Error_Registry.md` (if enum/error/warning changed)
+   - Operational audit fixtures/evidence if request-trace fields changed
 3. Add/update pass+fail examples for new behavior.
 
 ---

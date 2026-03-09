@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://textbridge.local/schemas/api-audit-log-event.v2.schema.json",
+  "title": "ApiAuditLogEventV2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "request_id",
+    "actor_id",
+    "workspace_id",
+    "endpoint",
+    "result_code"
+  ],
+  "properties": {
+    "request_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "actor_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "workspace_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "endpoint": {
+      "type": "string",
+      "pattern": "^/v2(?:/|$)"
+    },
+    "result_code": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 599
+    },
+    "decision": {
+      "type": "string",
+      "enum": ["allow", "reject"]
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1
+    },
+    "error_code": {
+      "type": ["string", "null"],
+      "pattern": "^ERROR_[A-Z0-9_]+$"
+    },
+    "retry_after_seconds": {
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "limit_name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "observed_value": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "limit_value": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

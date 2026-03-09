@@ -1,0 +1,10 @@
+{
+  "request_id": "req-parse-e3-s12-allow",
+  "actor_id": "actor-e3-s12",
+  "workspace_id": "ws-e3-s12",
+  "endpoint": "/v2/documents/parse",
+  "result_code": 202,
+  "decision": "allow",
+  "reason": "guard_pass",
+  "timestamp": "2026-03-09T10:00:00+00:00"
+}

@@ -258,6 +258,28 @@ TextBridge V2.1 sử dụng 3 lớp schema:
 }
 ```
 
+### E3. `ApiAuditLogEventV2` (Operational/internal audit)
+
+```json
+{
+  "request_id": "req_001",
+  "actor_id": "actor_001",
+  "workspace_id": "ws_001",
+  "endpoint": "/v2/render",
+  "result_code": 202,
+  "decision": "allow",
+  "reason": "guard_pass",
+  "timestamp": "2026-03-09T10:00:00+00:00"
+}
+```
+
+**Rules**:
+
+- Required trace fields for every release-critical request are `request_id`, `actor_id`, `workspace_id`, `endpoint`, and `result_code`.
+- `result_code` records the final HTTP outcome captured by the audit record, including reject paths such as `408`, `413`, `422`, and `429`.
+- Optional audit context may include `decision`, `reason`, `error_code`, `retry_after_seconds`, and limit metadata (`limit_name`, `observed_value`, `limit_value`) when the request is rejected by a guardrail.
+- This operational schema intentionally uses `snake_case` to match internal telemetry and evidence artifacts; it is not a public response envelope.
+
 ### F. `RenderJobV2`
 
 ```json

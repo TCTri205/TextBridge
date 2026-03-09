@@ -1,0 +1,12 @@
+{
+  "request_id": "req-render-e3-s12-reject",
+  "actor_id": "actor-e3-s12",
+  "workspace_id": "ws-e3-s12",
+  "endpoint": "/v2/render",
+  "result_code": 429,
+  "decision": "reject",
+  "reason": "quota_exceeded",
+  "error_code": "ERROR_QUOTA_EXCEEDED",
+  "retry_after_seconds": null,
+  "timestamp": "2026-03-09T10:05:00+00:00"
+}

@@ -79,6 +79,9 @@ def main() -> int:
         ("blocks-data.v2.schema.json", "invalid_blocks_data_with_editable_flag.json", False),
         ("error-response.v2.schema.json", "valid_error_snapshot_conflict.json", True),
         ("error-response.v2.schema.json", "invalid_error_unknown_code.json", False),
+        ("api-audit-log-event.v2.schema.json", "valid_api_audit_log_event_allow.json", True),
+        ("api-audit-log-event.v2.schema.json", "valid_api_audit_log_event_reject.json", True),
+        ("api-audit-log-event.v2.schema.json", "invalid_api_audit_log_event_missing_result_code.json", False),
     ]
 
     all_passed = True
