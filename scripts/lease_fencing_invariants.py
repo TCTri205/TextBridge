@@ -63,6 +63,11 @@ class LeaseTrackedJob:
     last_claimed_at: int | None = None
     result_url: str | None = None
     error_code: str | None = None
+    abort_requested_at: int | None = None
+    abort_reason: str | None = None
+    cleanup_released_at: int | None = None
+    snapshot_reconciled: bool = False
+    document_reconciled: bool = False
 
 
 @dataclass(frozen=True)
@@ -231,6 +236,27 @@ def reclaim_expired_job(
     return LeaseWriteDecision(action="reclaim", job=reclaimed, accepted=True)
 
 
+def request_job_abort(
+    job: LeaseTrackedJob,
+    *,
+    now: int,
+    reason: str,
+) -> LeaseWriteDecision:
+    _assert_valid_status(job.status)
+    now = _require_non_negative_int(now, "now")
+    reason = _require_non_empty(reason, "reason")
+
+    if job.status in TERMINAL_JOB_STATUSES or job.terminal_written_at is not None:
+        return _reject(job, reason_code="terminal_state_already_written")
+
+    aborted = replace(
+        job,
+        abort_requested_at=now,
+        abort_reason=reason,
+    )
+    return LeaseWriteDecision(action="request_abort", job=aborted, accepted=True)
+
+
 def heartbeat_job(
     job: LeaseTrackedJob,
     *,
@@ -325,6 +351,64 @@ def write_terminal_state(
     return LeaseWriteDecision(action="write_terminal", job=terminal, accepted=True)
 
 
+def reconcile_recovery_failure(
+    job: LeaseTrackedJob,
+    *,
+    worker_lease_token: str,
+    claim_version: int,
+    now: int,
+    error_code: str | None = None,
+) -> LeaseWriteDecision:
+    """Converge abort/partial-failure paths to one canonical FAILED outcome.
+
+    This keeps public job states unchanged while guaranteeing:
+    - the latest owner performs the terminal write,
+    - in-flight ownership is invalidated after reconciliation,
+    - snapshot/document reconciliation checkpoints are marked complete.
+    """
+
+    _assert_valid_status(job.status)
+    worker_lease_token = _require_non_empty(
+        worker_lease_token, "worker_lease_token"
+    )
+    claim_version = _require_non_negative_int(claim_version, "claim_version")
+    now = _require_non_negative_int(now, "now")
+    normalized_error_code = (
+        _require_non_empty(error_code, "error_code") if error_code is not None else None
+    )
+
+    if job.status != "RUNNING":
+        return _reject(job, reason_code="job_not_running")
+    if job.terminal_written_at is not None or job.status in TERMINAL_JOB_STATUSES:
+        return _reject(job, reason_code="terminal_state_already_written")
+
+    conflict = _make_conflict(
+        job,
+        worker_lease_token=worker_lease_token,
+        claim_version=claim_version,
+    )
+    if conflict is not None:
+        return _reject(
+            job,
+            reason_code="stale_owner_rejected",
+            conflict=conflict,
+        )
+
+    reconciled = replace(
+        job,
+        status="FAILED",
+        terminal_written_at=now,
+        last_heartbeat_at=now,
+        lease_expires_at=None,
+        error_code=normalized_error_code
+        or ("ERROR_RENDER_ABORTED" if job.abort_requested_at is not None else "ERROR_RENDER_RECOVERY_FAILED"),
+        cleanup_released_at=now,
+        snapshot_reconciled=True,
+        document_reconciled=True,
+    )
+    return LeaseWriteDecision(action="recover_failure", job=reconciled, accepted=True)
+
+
 class InMemoryLeaseJobStore:
     """Small stateful harness for lease/reaper contention checks."""
 
@@ -412,6 +496,22 @@ class InMemoryLeaseJobStore:
             )
             return self._apply(job_id, decision)
 
+    def abort(
+        self,
+        job_id: str,
+        *,
+        now: int,
+        reason: str,
+    ) -> LeaseWriteDecision:
+        with self._lock:
+            job = self._get_job_unlocked(job_id)
+            decision = request_job_abort(
+                job,
+                now=now,
+                reason=reason,
+            )
+            return self._apply(job_id, decision)
+
     def complete(
         self,
         job_id: str,
@@ -449,6 +549,26 @@ class InMemoryLeaseJobStore:
                 worker_lease_token=worker_lease_token,
                 claim_version=claim_version,
                 terminal_status="FAILED",
+                now=now,
+                error_code=error_code,
+            )
+            return self._apply(job_id, decision)
+
+    def recover_failure(
+        self,
+        job_id: str,
+        *,
+        worker_lease_token: str,
+        claim_version: int,
+        now: int,
+        error_code: str | None = None,
+    ) -> LeaseWriteDecision:
+        with self._lock:
+            job = self._get_job_unlocked(job_id)
+            decision = reconcile_recovery_failure(
+                job,
+                worker_lease_token=worker_lease_token,
+                claim_version=claim_version,
                 now=now,
                 error_code=error_code,
             )
