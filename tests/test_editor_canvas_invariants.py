@@ -249,6 +249,50 @@ class EditorCanvasInvariantTests(unittest.TestCase):
         self.assertEqual(result["syncStatus"], "stale_local")
         self.assertTrue(result["hasUnsavedChanges"])
 
+    def test_unsaved_changes_warn_before_unload_until_save_completes(self):
+        self.assertTrue(
+            self.module.should_warn_before_unload(
+                has_unsaved_changes=True,
+                save_status="debouncing",
+            )
+        )
+        self.assertTrue(
+            self.module.should_warn_before_unload(
+                has_unsaved_changes=True,
+                save_status="conflict",
+            )
+        )
+        self.assertFalse(
+            self.module.should_warn_before_unload(
+                has_unsaved_changes=False,
+                save_status="saved",
+            )
+        )
+
+    def test_degraded_network_banner_preserves_local_draft_and_surfaces_retry_hint(self):
+        result = self.module.derive_unsaved_changes_banner(
+            has_unsaved_changes=True,
+            save_status="error",
+            is_network_degraded=True,
+            retry_after_seconds=7,
+        )
+
+        self.assertEqual(result["tone"], "warning")
+        self.assertTrue(result["preservesLocalDraft"])
+        self.assertFalse(result["blocksAutoPersist"])
+        self.assertEqual(result["retryAfterMs"], 7000)
+
+    def test_conflict_banner_blocks_auto_persist_until_merge(self):
+        result = self.module.derive_unsaved_changes_banner(
+            has_unsaved_changes=True,
+            save_status="conflict",
+            is_network_degraded=False,
+        )
+
+        self.assertEqual(result["tone"], "warning")
+        self.assertTrue(result["blocksAutoPersist"])
+        self.assertTrue(result["preservesLocalDraft"])
+
     def test_successful_patch_promotes_local_draft_to_server_snapshot(self):
         result = self.module.apply_patch_response(
             local_markdown="[Saved]{#block_text_001}",

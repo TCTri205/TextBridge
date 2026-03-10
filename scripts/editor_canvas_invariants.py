@@ -241,6 +241,71 @@ def derive_next_job_poll_delay_ms(
     return base_delay
 
 
+def should_warn_before_unload(
+    *,
+    has_unsaved_changes: bool,
+    save_status: str,
+) -> bool:
+    if not isinstance(has_unsaved_changes, bool):
+        raise EditorCanvasInvariantError("has_unsaved_changes must be a boolean")
+    normalized_status = _require_string(save_status, "save_status").lower()
+    if normalized_status not in ("idle", "debouncing", "saving", "saved", "conflict", "error"):
+        raise EditorCanvasInvariantError(f"Unsupported save status '{save_status}'")
+    if not has_unsaved_changes:
+        return False
+    return normalized_status in ("idle", "debouncing", "saving", "conflict", "error")
+
+
+def derive_unsaved_changes_banner(
+    *,
+    has_unsaved_changes: bool,
+    save_status: str,
+    is_network_degraded: bool,
+    retry_after_seconds: int | None = None,
+) -> dict[str, object]:
+    normalized_status = _require_string(save_status, "save_status").lower()
+    if not isinstance(has_unsaved_changes, bool):
+        raise EditorCanvasInvariantError("has_unsaved_changes must be a boolean")
+    if not isinstance(is_network_degraded, bool):
+        raise EditorCanvasInvariantError("is_network_degraded must be a boolean")
+    if retry_after_seconds is not None and (
+        not isinstance(retry_after_seconds, int) or retry_after_seconds <= 0
+    ):
+        raise EditorCanvasInvariantError("retry_after_seconds must be a positive integer")
+
+    if normalized_status == "conflict":
+        return {
+            "tone": "warning",
+            "message": "Snapshot conflict detected. Refresh or merge before retrying save.",
+            "blocksAutoPersist": True,
+            "preservesLocalDraft": True,
+            "retryAfterMs": None,
+        }
+    if normalized_status == "error" and is_network_degraded:
+        return {
+            "tone": "warning",
+            "message": "Network degraded. Local draft is preserved until persistence succeeds.",
+            "blocksAutoPersist": False,
+            "preservesLocalDraft": True,
+            "retryAfterMs": retry_after_seconds * 1000 if retry_after_seconds is not None else None,
+        }
+    if has_unsaved_changes:
+        return {
+            "tone": "info",
+            "message": "Unsaved local changes pending.",
+            "blocksAutoPersist": False,
+            "preservesLocalDraft": True,
+            "retryAfterMs": retry_after_seconds * 1000 if retry_after_seconds is not None else None,
+        }
+    return {
+        "tone": "neutral",
+        "message": "All changes saved.",
+        "blocksAutoPersist": False,
+        "preservesLocalDraft": False,
+        "retryAfterMs": None,
+    }
+
+
 def apply_render_submit_result(
     *,
     current_job_id: str | None,
