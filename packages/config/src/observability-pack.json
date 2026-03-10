@@ -1,0 +1,117 @@
+{
+  "storyRef": "E7-S5",
+  "issueId": "TextBridge-urf.8.5.2",
+  "releaseStage": "launch-readiness",
+  "dashboardInventory": [
+    {
+      "dashboardId": "api-latency-error",
+      "service": "api",
+      "signals": ["latency", "error", "throughput"]
+    },
+    {
+      "dashboardId": "worker-queue-memory",
+      "service": "worker-render",
+      "signals": ["queue", "memory", "throughput"]
+    },
+    {
+      "dashboardId": "worker-parse-throughput",
+      "service": "worker-parse",
+      "signals": ["latency", "throughput", "error"]
+    }
+  ],
+  "lowCardinalityPolicy": {
+    "allowedLabelKeys": [
+      "service",
+      "environment",
+      "runtime_profile",
+      "stage",
+      "outcome",
+      "severity",
+      "metric_family"
+    ],
+    "forbiddenLabelKeys": [
+      "job_id",
+      "document_id",
+      "snapshot_id",
+      "block_id",
+      "payload_hash",
+      "request_id"
+    ]
+  },
+  "signals": [
+    {
+      "name": "stage_latency_ms",
+      "metricFamily": "latency",
+      "services": ["api", "worker-parse", "worker-render"],
+      "labels": ["service", "environment", "runtime_profile", "stage", "outcome"]
+    },
+    {
+      "name": "job_failures_total",
+      "metricFamily": "error",
+      "services": ["api", "worker-parse", "worker-render"],
+      "labels": ["service", "environment", "runtime_profile", "stage", "outcome"]
+    },
+    {
+      "name": "queue_pressure_state",
+      "metricFamily": "queue",
+      "services": ["worker-parse", "worker-render"],
+      "labels": ["service", "environment", "runtime_profile", "stage", "severity"]
+    },
+    {
+      "name": "jobs_processed_total",
+      "metricFamily": "throughput",
+      "services": ["api", "worker-parse", "worker-render"],
+      "labels": ["service", "environment", "runtime_profile", "stage", "outcome"]
+    },
+    {
+      "name": "worker_memory_pressure_ratio",
+      "metricFamily": "memory",
+      "services": ["worker-render"],
+      "labels": ["service", "environment", "runtime_profile", "stage", "severity"]
+    }
+  ],
+  "alerts": [
+    {
+      "alert": "StabilizationIncidentBurstWarning",
+      "metricFamily": "error",
+      "severity": "warning",
+      "evaluationWindowMinutes": 60,
+      "condition": "sev1_plus_sev2_incidents >= 3"
+    },
+    {
+      "alert": "FailedJobsRateCritical",
+      "metricFamily": "error",
+      "severity": "critical",
+      "evaluationWindowMinutes": 15,
+      "condition": "failed_jobs_rate > 0.02"
+    },
+    {
+      "alert": "QueueDrainDelayWarning",
+      "metricFamily": "queue",
+      "severity": "warning",
+      "evaluationWindowMinutes": 15,
+      "condition": "queue_depth_growth > 0 and queue_drain_minutes > 15"
+    },
+    {
+      "alert": "ThroughputRegressionCritical",
+      "metricFamily": "throughput",
+      "severity": "critical",
+      "evaluationWindowMinutes": 15,
+      "condition": "pages_per_minute < 4.0"
+    },
+    {
+      "alert": "NearOomTrendWarning",
+      "metricFamily": "memory",
+      "severity": "warning",
+      "evaluationWindowMinutes": 15,
+      "condition": "oom_near_miss_count >= 1"
+    },
+    {
+      "alert": "LatencyRegressionWarning",
+      "metricFamily": "latency",
+      "severity": "warning",
+      "evaluationWindowMinutes": 15,
+      "condition": "e2e_latency_p95_ms > 15000"
+    }
+  ]
+}

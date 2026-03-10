@@ -13,10 +13,21 @@ CANONICAL_RUNTIME_PROFILE_PATH = (
     / "src"
     / "canonical-runtime-profile.json"
 )
+OBSERVABILITY_PACK_PATH = (
+    Path(__file__).resolve().parents[4]
+    / "packages"
+    / "config"
+    / "src"
+    / "observability-pack.json"
+)
 
 
 def load_canonical_runtime_profile() -> dict[str, object]:
     return json.loads(CANONICAL_RUNTIME_PROFILE_PATH.read_text(encoding="utf-8"))
+
+
+def load_observability_pack() -> dict[str, object]:
+    return json.loads(OBSERVABILITY_PACK_PATH.read_text(encoding="utf-8"))
 
 
 @dataclass(frozen=True)
@@ -29,6 +40,7 @@ class RenderJob:
     thread_caps: dict[str, str]
     retry_policies: dict[str, dict[str, object]]
     soft_circuit_breaker: dict[str, object]
+    observability_pack: dict[str, object]
 
 
 FailureKind = Literal["validation_error", "transient_failure", "adapter_failure", "near_oom"]
@@ -60,6 +72,7 @@ class RetryDecision:
 
 def bootstrap_render_worker() -> RenderJob:
     runtime_profile = load_canonical_runtime_profile()
+    observability_pack = load_observability_pack()
     worker = runtime_profile["worker"]
     return RenderJob(
         job_id="bootstrap-render",
@@ -70,6 +83,20 @@ def bootstrap_render_worker() -> RenderJob:
         thread_caps=dict(worker["threadCaps"]),
         retry_policies=dict(runtime_profile["retryPolicies"]),
         soft_circuit_breaker=dict(worker["softCircuitBreaker"]),
+        observability_pack={
+            "story_ref": observability_pack["storyRef"],
+            "allowed_label_keys": list(observability_pack["lowCardinalityPolicy"]["allowedLabelKeys"]),
+            "signals": [
+                signal
+                for signal in observability_pack["signals"]
+                if "worker-render" in signal["services"]
+            ],
+            "alerts": [
+                alert
+                for alert in observability_pack["alerts"]
+                if alert["metricFamily"] in {"queue", "throughput", "memory", "latency", "error"}
+            ],
+        },
     )
 
 

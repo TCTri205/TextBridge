@@ -8,6 +8,20 @@ export interface HealthSnapshot {
   status: "ok";
 }
 
+export interface ObservabilitySignalSnapshot {
+  name: string;
+  metricFamily: "latency" | "error" | "queue" | "throughput" | "memory";
+  labels: Readonly<Record<string, string>>;
+}
+
+export interface ServiceObservabilitySnapshot {
+  service: RuntimeService;
+  profile: string;
+  environment: string;
+  storyRef: "E7-S5";
+  signals: ObservabilitySignalSnapshot[];
+}
+
 export interface JobEnvelope {
   jobId: string;
   profile: string;
@@ -68,6 +82,34 @@ export function createHealthSnapshot(service: RuntimeService, profile: string): 
     service,
     profile,
     status: "ok",
+  };
+}
+
+export function createServiceObservabilitySnapshot(options: {
+  service: RuntimeService;
+  profile: string;
+  environment: string;
+  signals: Array<{
+    name: string;
+    metricFamily: "latency" | "error" | "queue" | "throughput" | "memory";
+    labels: string[];
+  }>;
+}): ServiceObservabilitySnapshot {
+  return {
+    service: options.service,
+    profile: options.profile,
+    environment: options.environment,
+    storyRef: "E7-S5",
+    signals: options.signals.map((signal) => ({
+      name: signal.name,
+      metricFamily: signal.metricFamily,
+      labels: Object.freeze(
+        signal.labels.reduce<Record<string, string>>((accumulator, label) => {
+          accumulator[label] = label === "metric_family" ? signal.metricFamily : "bounded";
+          return accumulator;
+        }, {}),
+      ),
+    })),
   };
 }
 
