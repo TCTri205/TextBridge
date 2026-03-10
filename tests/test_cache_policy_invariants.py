@@ -101,6 +101,41 @@ class CachePolicyInvariantTests(unittest.TestCase):
         self.assertEqual(preview_expiry, self.now + timedelta(hours=24))
         self.assertEqual(export_expiry, self.now + timedelta(hours=72))
 
+    def test_workspace_qualified_lookup_hits_when_workspace_and_versions_match(self):
+        candidate = self.make_entry(
+            workspace_id="ws-alpha",
+            snapshot_id="snap-010",
+            block_id="block-010",
+            render_mode="export",
+            quality_mode="high",
+            artifact_type="stage4-render",
+            algo_version="algo-v7",
+            layout_policy_version="layout-v3",
+            inpaint_policy_version="inpaint-v2",
+            expires_at=self.now + timedelta(hours=80),
+        )
+
+        decision = self.module.evaluate_cache_lookup(
+            candidate,
+            workspace_id="ws-alpha",
+            snapshot_id="snap-010",
+            block_id="block-010",
+            render_mode="export",
+            quality_mode="high",
+            artifact_type="stage4-render",
+            algo_version="algo-v7",
+            layout_policy_version="layout-v3",
+            inpaint_policy_version="inpaint-v2",
+            now=self.now,
+        )
+
+        self.assertEqual(decision.status, "hit")
+        self.assertIsNone(decision.bypass_reason)
+        self.assertEqual(
+            decision.qualified_cache_key,
+            "ws-alpha:snap-010:block-010:export:high:stage4-render:algo-v7",
+        )
+
     def test_policy_version_mismatch_bypasses_stale_cache(self):
         candidate = self.make_entry(layout_policy_version="layout-v1")
 
@@ -167,6 +202,45 @@ class CachePolicyInvariantTests(unittest.TestCase):
         )
         self.assertEqual(decision.eviction_count, 1)
         self.assertEqual(decision.workspace_usage_bytes, 280)
+
+    def test_quota_accounting_and_eviction_ignore_other_workspaces(self):
+        existing = [
+            self.make_entry(
+                workspace_id="ws-alpha",
+                block_id="block-100",
+                artifact_bytes=150,
+                expires_at=self.now + timedelta(hours=1),
+                last_accessed_at=self.now - timedelta(hours=5),
+            ),
+            self.make_entry(
+                workspace_id="ws-bravo",
+                block_id="block-200",
+                artifact_bytes=700,
+                expires_at=self.now + timedelta(hours=1),
+                last_accessed_at=self.now - timedelta(hours=6),
+            ),
+        ]
+
+        decision = self.module.plan_cache_write(
+            existing,
+            workspace_id="ws-alpha",
+            snapshot_id="snap-004",
+            block_id="block-110",
+            render_mode="preview",
+            quality_mode="balanced",
+            artifact_type="preview",
+            algo_version="algo-v3",
+            layout_policy_version="layout-v1",
+            inpaint_policy_version="inpaint-v1",
+            artifact_bytes=120,
+            workspace_quota_bytes=300,
+            now=self.now,
+        )
+
+        self.assertEqual(decision.status, "admit")
+        self.assertEqual(decision.evicted_cache_keys, ())
+        self.assertEqual(decision.eviction_count, 0)
+        self.assertEqual(decision.workspace_usage_bytes, 270)
 
     def test_write_rejects_when_artifact_exceeds_workspace_quota(self):
         with self.assertRaisesRegex(
