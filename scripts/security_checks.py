@@ -243,7 +243,7 @@ def main() -> int:
             "security_checks_md": (output_dir / "security_checks.md").relative_to(ROOT).as_posix(),
             "security_checks_json": (output_dir / "security_checks.json").relative_to(ROOT).as_posix(),
             "webhook_security_report": "artifacts/rc/_release_tag_/security/webhook_security_report.md",
-            "log_redaction_report": "artifacts/rc/_release_tag_/security/security_checks.md",
+            "log_redaction_report": "artifacts/rc/_release_tag_/security/log_redaction_report.md",
         },
     }
 

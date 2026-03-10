@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import pathlib
 import sys
 import tempfile
@@ -50,6 +51,23 @@ class SecurityChecksTests(unittest.TestCase):
             temp_root = pathlib.Path(tmp)
             outcome = self.module.run_sca_readiness(temp_root)
             self.assertEqual(outcome.status, "pass_with_note")
+
+    def test_security_report_payload_points_to_log_redaction_artifact(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+            output_dir = pathlib.Path(tmp) / "security"
+            original_output_dir = self.module.DEFAULT_OUTPUT_DIR
+            try:
+                self.module.DEFAULT_OUTPUT_DIR = output_dir
+                exit_code = self.module.main()
+            finally:
+                self.module.DEFAULT_OUTPUT_DIR = original_output_dir
+
+            self.assertEqual(exit_code, 0)
+            payload = json.loads((output_dir / "security_checks.json").read_text(encoding="utf-8"))
+            self.assertEqual(
+                payload["artifact_pointers"]["log_redaction_report"],
+                "artifacts/rc/_release_tag_/security/log_redaction_report.md",
+            )
 
 
 if __name__ == "__main__":
