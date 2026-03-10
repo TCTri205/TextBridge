@@ -1,0 +1,16 @@
+{
+  "name": "@textbridge/web",
+  "private": true,
+  "dependencies": {
+    "@textbridge/config": "workspace:*",
+    "@textbridge/contracts": "workspace:*",
+    "@textbridge/ui": "workspace:*"
+  },
+  "scripts": {
+    "dev": "echo web-dev-placeholder",
+    "build": "echo web-build-placeholder",
+    "lint": "echo web-lint-placeholder",
+    "test": "echo web-test-placeholder",
+    "typecheck": "echo web-typecheck-placeholder"
+  }
+}

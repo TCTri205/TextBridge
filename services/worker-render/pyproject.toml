@@ -1,0 +1,12 @@
+[project]
+name = "textbridge-worker-render"
+version = "0.1.0"
+requires-python = ">=3.11,<3.12"
+description = "Runtime skeleton for TextBridge render worker"
+
+[project.scripts]
+textbridge-worker-render = "textbridge_worker_render.main:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"

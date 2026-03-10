@@ -56,3 +56,9 @@ gh pr create --title "<title>" --body-file .github/PULL_REQUEST_TEMPLATE.md
 - For checkpoint sessions, do not stop before successful `git push`
 - NEVER say "ready to push when you are" for checkpoint sessions - execute push flow directly
 - If checkpoint push fails, resolve and retry until it succeeds
+
+## Runtime Alignment Rules
+
+- Do not close a beads task titled `Implementation`, `Core Implementation`, or `Integration` unless the diff touches runtime-owned paths such as `apps/`, `services/`, `packages/`, or `infra/`.
+- Changes limited to `docs/`, `scripts/`, `tests/`, `artifacts/`, or `.beads/issues.jsonl` count as docs, harness, or evidence work unless the task explicitly declares a harness-only implementation class.
+- If a runtime story does not yet have runtime substrate paths, create or depend on a bootstrap task instead of silently completing the implementation task with harness-only changes.

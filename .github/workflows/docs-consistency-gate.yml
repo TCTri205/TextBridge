@@ -33,3 +33,23 @@ jobs:
             docs/00_Documentation_Standards/Contract_Drift_Report.md
             docs/00_Documentation_Standards/Contract_Drift_Report.json
           if-no-files-found: error
+
+  runtime-task-alignment:
+    name: runtime-task-alignment
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Fetch base branch
+        run: git fetch origin ${{ github.base_ref }} --depth=1
+
+      - name: Audit implementation/task closure alignment
+        run: python scripts/audit_runtime_task_alignment.py --range origin/${{ github.base_ref }}..HEAD --strict --output-json artifacts/ci/runtime_task_alignment_report.json --output-md artifacts/ci/runtime_task_alignment_report.md

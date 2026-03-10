@@ -1,0 +1,12 @@
+[project]
+name = "textbridge-worker-parse"
+version = "0.1.0"
+requires-python = ">=3.11,<3.12"
+description = "Runtime skeleton for TextBridge parse worker"
+
+[project.scripts]
+textbridge-worker-parse = "textbridge_worker_parse.main:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"

@@ -27,6 +27,12 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from task_runtime_alignment import (
+    default_close_gate,
+    default_implementation_class,
+    default_runtime_targets,
+)
+
 
 ROOT = Path(__file__).resolve().parents[1]
 PLAN_PATH = ROOT / "docs" / "implement_plan.md"
@@ -492,10 +498,18 @@ def build_subtask_specs(
 
     out: list[dict[str, str]] = []
     previous_reads: list[list[str]] = []
+    story_runtime_targets = default_runtime_targets(story.epic)
 
     for idx, name in enumerate(names, start=1):
         role = roles[idx - 1]
         ext = f"{story.story_id}-T{idx}"
+        implementation_class = default_implementation_class(story.epic, role)
+        if role == "impl" and implementation_class == "runtime":
+            name = "Runtime Implementation"
+        elif role == "integration" and implementation_class == "runtime":
+            name = "Runtime Integration + Safety Hardening"
+        elif role == "impl" and implementation_class == "harness":
+            name = "Harness Implementation"
         title = f"{ext}: {name}"
         candidate_pool = unique_keep_order(required_reads + optional_reads + default_required_reads(story.epic))
         role_reads = select_role_reads(candidate_pool, role, previous_reads)
@@ -528,10 +542,21 @@ def build_subtask_specs(
             verify_cmd = default_verification_for(story, role)
             evidence = "Implementation evidence linked in issue"
 
+        runtime_paths_required = story_runtime_targets if implementation_class == "runtime" else []
+        allowed_paths = list(dict.fromkeys(runtime_paths_required + ["tests/", "artifacts/", ".beads/issues.jsonl"]))
+        if implementation_class in {"docs", "verification", "harness"}:
+            allowed_paths = ["docs/", "scripts/", "tests/", "artifacts/", ".beads/issues.jsonl"]
+        close_gate = default_close_gate(implementation_class)
+
         description = (
             f"Story: {story.story_id} ({story.title})\n"
             f"Target Sprint: {story.sprint}\n"
             f"Gate/Risk: {story.gate or 'N/A'}\n\n"
+            f"Implementation Metadata:\n"
+            f"- Implementation Class: {implementation_class}\n"
+            f"- Runtime Paths Required: {', '.join(runtime_paths_required) if runtime_paths_required else 'none'}\n"
+            f"- Allowed Paths: {', '.join(allowed_paths)}\n"
+            f"- Close Gate: {close_gate}\n\n"
             f"Required Reads:\n{format_list(reads)}\n\n"
             f"Optional Reads:\n{format_list(optional_for_task)}\n\n"
             f"No Touch:\n- {no_touch}\n\n"

@@ -1,0 +1,88 @@
+{
+  "mode": "history",
+  "implementation_tasks_closed": 3,
+  "mismatches": 3,
+  "rows": [
+    {
+      "id": "TextBridge-urf.2.1.2",
+      "external_ref": "E1-S1-T2",
+      "story": "E1-S1",
+      "epic": "E1",
+      "title": "E1-S1-T2: Core Implementation",
+      "status": "closed",
+      "issue_kind": "implementation",
+      "close_commit": "2f39f29c2eade5ef3684375fe0acc91f823b6fd4",
+      "paths_source": "issue_comments",
+      "runtime_paths": [],
+      "non_runtime_paths": [
+        "artifacts/setup/workspace_setup_log.md",
+        "scripts/bootstrap_workspace.py"
+      ],
+      "other_paths": [],
+      "actual_class": "harness_only",
+      "mismatch_reason": "runtime_missing",
+      "correction_action": "annotate_closed_task_as_harness_only_and_create_runtime_replacement",
+      "follow_up_runtime_task_needed": true,
+      "priority_bucket": "other_epic"
+    },
+    {
+      "id": "TextBridge-urf.2.2.2",
+      "external_ref": "E1-S2-T2",
+      "story": "E1-S2",
+      "epic": "E1",
+      "title": "E1-S2-T2: Core Implementation",
+      "status": "closed",
+      "issue_kind": "implementation",
+      "close_commit": "2f39f29c2eade5ef3684375fe0acc91f823b6fd4",
+      "paths_source": "issue_comments",
+      "runtime_paths": [],
+      "non_runtime_paths": [
+        ".github/workflows/docs-consistency-gate.yml",
+        "docs/00_Documentation_Standards/Contract_Drift_Report.json",
+        "docs/00_Documentation_Standards/Contract_Drift_Report.md",
+        "scripts/check_contract_drift.py",
+        "scripts/check_docs_consistency.py",
+        "scripts/run_checks.py",
+        "scripts/validate_jsonschemas.py"
+      ],
+      "other_paths": [],
+      "actual_class": "harness_only",
+      "mismatch_reason": "runtime_missing",
+      "correction_action": "annotate_closed_task_as_harness_only_and_create_runtime_replacement",
+      "follow_up_runtime_task_needed": true,
+      "priority_bucket": "other_epic"
+    },
+    {
+      "id": "TextBridge-urf.2.3.2",
+      "external_ref": "E1-S3-T2",
+      "story": "E1-S3",
+      "epic": "E1",
+      "title": "E1-S3-T2: Core Implementation",
+      "status": "closed",
+      "issue_kind": "implementation",
+      "close_commit": "2f39f29c2eade5ef3684375fe0acc91f823b6fd4",
+      "paths_source": "issue_comments",
+      "runtime_paths": [],
+      "non_runtime_paths": [
+        ".github/workflows/ci-required-checks.yml",
+        "scripts/check_contract_drift.py",
+        "scripts/check_docs_consistency.py",
+        "tests/contract/docs",
+        "tests/test_run_checks.py"
+      ],
+      "other_paths": [],
+      "actual_class": "harness_only",
+      "mismatch_reason": "runtime_missing",
+      "correction_action": "annotate_closed_task_as_harness_only_and_create_runtime_replacement",
+      "follow_up_runtime_task_needed": true,
+      "priority_bucket": "other_epic"
+    }
+  ],
+  "summary": {
+    "actual_class_counts": {
+      "harness_only": 3
+    },
+    "priority_runtime_epic_mismatches": 0,
+    "priority_runtime_epic_refs": []
+  }
+}

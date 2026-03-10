@@ -1,0 +1,21 @@
+services:
+  api:
+    image: textbridge-api-skeleton
+    environment:
+      TEXTBRIDGE_PROFILE: local-8gb
+    ports:
+      - "3001:3001"
+  web:
+    image: textbridge-web-skeleton
+    environment:
+      TEXTBRIDGE_PROFILE: local-8gb
+    ports:
+      - "3000:3000"
+  worker-parse:
+    image: textbridge-worker-parse-skeleton
+    environment:
+      TEXTBRIDGE_PROFILE: local-8gb
+  worker-render:
+    image: textbridge-worker-render-skeleton
+    environment:
+      TEXTBRIDGE_PROFILE: local-8gb

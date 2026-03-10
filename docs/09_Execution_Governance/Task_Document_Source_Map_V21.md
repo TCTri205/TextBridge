@@ -46,6 +46,10 @@ Muc tieu: moi subtask co bo tai lieu du de lam dung ngay lan dau, khong over-rea
 4. Enforcement:
    - CI checker (`python scripts/check_plan_coverage.py`) fail neu thieu coverage `E-S-T` hoac thieu metadata.
    - Subtask khong du metadata thi khong duoc move `Done`.
+5. Runtime implementation guard:
+   - Subtask title co chua `Implementation`, `Core Implementation`, hoac `Integration` phai khai bao them `Implementation Class`, `Runtime Paths Required`, `Allowed Paths`, va `Close Gate`.
+   - Neu `Implementation Class = runtime` thi diff closure bat buoc cham toi runtime paths (`apps/`, `services/`, `packages/`, `infra/`).
+   - Neu chi thay doi `docs/`, `scripts/`, `tests/`, `artifacts/`, hoac `.beads/issues.jsonl` thi subtask phai duoc phan loai la `docs`, `verification`, hoac `harness`, khong duoc dong vai runtime implementation.
 
 Ghi chu:
 
@@ -77,6 +81,7 @@ Ap dung cho stories target sprint S9-S12 trong `docs/implement_plan.md`:
 3. Story lane launch/stabilization (E8/E9) bat buoc co `done_evidence` tham chieu artifact van hanh phu hop (`RC pack`, `rehearsal`, `launch report`, `stabilization register`, `rollback drill`).
 4. Moi subtask T2/T3 (implementation/verification) bat buoc co dependency chain ro (`Blocked By` tro den T1/T2 lien truoc), khong cho phep bo qua chain de close nhanh.
 5. Neu can >5 required docs, bat buoc ghi ly do + pham vi doc them trong issue comment truoc khi implement.
+6. Story runtime ma chua co runtime substrate cho domain tuong ung phai tao bootstrap blocker hoac runtime skeleton task truoc khi tao/close implementation task.
 
 ## Story Source Map (S0-S1)
 

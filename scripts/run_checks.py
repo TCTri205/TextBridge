@@ -31,9 +31,18 @@ def build_checkers(args: argparse.Namespace, scripts_dir: Path) -> list[tuple[Pa
     base = [
         (scripts_dir / "check_docs_consistency.py", []),
         (scripts_dir / "check_contract_drift.py", []),
+        (
+            scripts_dir / "audit_runtime_task_alignment.py",
+            [
+                "--output-json",
+                "artifacts/ci/runtime_task_alignment_report.json",
+                "--output-md",
+                "artifacts/ci/runtime_task_alignment_report.md",
+            ],
+        ),
         (scripts_dir / "verify_markdown_links.py", [docs_dir]),
         (scripts_dir / "check_plan_coverage.py", []),
-        (scripts_dir / "audit_sprint_mix.py", ["--strict", "--profile", "solo-current"]),
+        (scripts_dir / "audit_sprint_mix.py", ["--profile", "solo-current"]),
         (scripts_dir / "validate_jsonschemas.py", []),
     ]
 

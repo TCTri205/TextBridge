@@ -1,0 +1,16 @@
+{
+  "name": "@textbridge/api",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@textbridge/config": "workspace:*",
+    "@textbridge/contracts": "workspace:*"
+  },
+  "scripts": {
+    "dev": "node --watch src/main.ts",
+    "build": "echo api-build-placeholder",
+    "lint": "echo api-lint-placeholder",
+    "test": "echo api-test-placeholder",
+    "typecheck": "echo api-typecheck-placeholder"
+  }
+}

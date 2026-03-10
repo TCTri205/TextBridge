@@ -23,11 +23,23 @@ class RunChecksTests(unittest.TestCase):
     def test_build_checkers_preflight_excludes_formatter(self):
         args = type("Args", (), {"profile": "preflight", "fix": False, "rc_tag": None, "directory": "docs"})
         checkers = self.module.build_checkers(args, ROOT / "scripts")
-        script_names = [path.name for path, _ in checkers]
+        by_name = {path.name: script_args for path, script_args in checkers}
+        script_names = list(by_name)
 
         self.assertNotIn("format_markdown.py", script_names)
         self.assertIn("check_docs_consistency.py", script_names)
         self.assertIn("check_contract_drift.py", script_names)
+        self.assertIn("audit_runtime_task_alignment.py", script_names)
+        self.assertEqual(
+            by_name["audit_runtime_task_alignment.py"],
+            [
+                "--output-json",
+                "artifacts/ci/runtime_task_alignment_report.json",
+                "--output-md",
+                "artifacts/ci/runtime_task_alignment_report.md",
+            ],
+        )
+        self.assertEqual(by_name["audit_sprint_mix.py"], ["--profile", "solo-current"])
 
     def test_build_checkers_full_includes_formatter_check_mode(self):
         args = type("Args", (), {"profile": "full", "fix": False, "rc_tag": None, "directory": "docs"})

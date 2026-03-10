@@ -1,0 +1,12 @@
+{
+  "name": "@textbridge/contracts",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "gen": "echo contracts-gen-placeholder",
+    "check": "echo contracts-check-placeholder"
+  }
+}
