@@ -15,7 +15,19 @@ services:
     image: textbridge-worker-parse-skeleton
     environment:
       TEXTBRIDGE_PROFILE: local-8gb
+      TEXTBRIDGE_WORKER_CONCURRENCY: "1"
+      TEXTBRIDGE_QUEUE_PREFETCH: "1"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      NUMEXPR_NUM_THREADS: "1"
   worker-render:
     image: textbridge-worker-render-skeleton
     environment:
       TEXTBRIDGE_PROFILE: local-8gb
+      TEXTBRIDGE_WORKER_CONCURRENCY: "1"
+      TEXTBRIDGE_QUEUE_PREFETCH: "1"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      NUMEXPR_NUM_THREADS: "1"

@@ -1,0 +1,26 @@
+{
+  "canonical_profile": "local-8gb",
+  "checks": {
+    "profile": true,
+    "worker_concurrency": true,
+    "queue_prefetch": true,
+    "thread_caps": true,
+    "parse_profile": true,
+    "render_profile": true,
+    "parse_concurrency": true,
+    "render_concurrency": true,
+    "parse_prefetch": true,
+    "render_prefetch": true,
+    "validation_no_retry": true,
+    "timeout_guard_stops_retry": true,
+    "near_oom_retry_capped": true
+  },
+  "pass": true,
+  "canonical_paths": {
+    "profile": "packages\\config\\src\\canonical-runtime-profile.json",
+    "compose": "infra\\docker\\compose.local-8gb.yml",
+    "parse_worker": "services\\worker-parse\\src\\textbridge_worker_parse\\main.py",
+    "render_worker": "services\\worker-render\\src\\textbridge_worker_render\\main.py"
+  },
+  "sequencing_checkpoint": "E7-S2 config lock publish truoc memory/OOM suite E5-S7"
+}

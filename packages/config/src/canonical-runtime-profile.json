@@ -1,0 +1,53 @@
+{
+  "profileName": "local-8gb",
+  "resources": {
+    "cpu": "2 vCPU",
+    "memoryGiB": 8
+  },
+  "worker": {
+    "concurrency": 1,
+    "queuePrefetch": 1,
+    "threadCaps": {
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "NUMEXPR_NUM_THREADS": "1"
+    },
+    "softCircuitBreaker": {
+      "memoryPressureFraction": 0.85,
+      "pauseConsume": true,
+      "degradeFirst": true,
+      "gracefulRecycleAfterActiveJob": true,
+      "ownershipFenceRequired": true
+    }
+  },
+  "retryPolicies": {
+    "adapterFailure": {
+      "maxAttempts": 3,
+      "baseDelayMs": 500,
+      "jitterRatio": 0.2
+    },
+    "transientFailure": {
+      "maxAttempts": 4,
+      "baseDelayMs": 300,
+      "jitterRatio": 0.3
+    },
+    "nearOom": {
+      "maxAttempts": 2,
+      "baseDelayMs": 1000,
+      "jitterRatio": 0.0,
+      "requiresDegrade": true,
+      "pauseConsume": true,
+      "gracefulRecycleAfterActiveJob": true
+    },
+    "validationError": {
+      "maxAttempts": 0,
+      "terminal": true
+    },
+    "timeoutP99Guard": {
+      "maxAttempts": 0,
+      "terminal": true,
+      "stopRetry": true
+    }
+  }
+}
