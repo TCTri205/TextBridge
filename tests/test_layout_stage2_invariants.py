@@ -148,6 +148,34 @@ class LayoutStage2InvariantTests(unittest.TestCase):
         self.assertEqual(len(result.lines), 2)
         self.assertEqual(len(result.paragraphs), 2)
 
+    def test_ui_and_manga_use_different_line_clustering_thresholds(self):
+        blocks = [
+            {
+                "id": "block_001",
+                "page": 0,
+                "blockType": "TEXT",
+                "boundingBox": {"x": 10, "y": 10, "w": 80, "h": 40},
+                "angle": 0,
+                "originalText": "upper",
+            },
+            {
+                "id": "block_002",
+                "page": 0,
+                "blockType": "TEXT",
+                "boundingBox": {"x": 110, "y": 25, "w": 80, "h": 40},
+                "angle": 0,
+                "originalText": "boundary",
+            },
+        ]
+
+        ui_result = self.module.resolve_stage2_layout(blocks, domain="UI")
+        manga_result = self.module.resolve_stage2_layout(blocks, domain="MANGA")
+
+        self.assertEqual(len(ui_result.lines), 2)
+        self.assertEqual(ui_result.ordered_block_ids, ("block_001", "block_002"))
+        self.assertEqual(len(manga_result.lines), 1)
+        self.assertEqual(manga_result.lines[0].block_ids, ("block_002", "block_001"))
+
     def test_manga_uses_extraction_order_when_confidence_is_high_enough(self):
         result = self.module.resolve_stage2_layout(
             self.make_manga_blocks(),
@@ -198,6 +226,31 @@ class LayoutStage2InvariantTests(unittest.TestCase):
 
         self.assertEqual(result.reading_order_source, "heuristic")
         self.assertEqual(result.ordered_block_ids, ("block_a", "block_b"))
+
+    def test_heuristic_sort_uses_block_id_as_final_tie_break(self):
+        blocks = [
+            {
+                "id": "block_010",
+                "page": 0,
+                "blockType": "TEXT",
+                "boundingBox": {"x": 10, "y": 10, "w": 80, "h": 40},
+                "angle": 0,
+                "originalText": "late id",
+            },
+            {
+                "id": "block_002",
+                "page": 0,
+                "blockType": "TEXT",
+                "boundingBox": {"x": 10, "y": 10, "w": 80, "h": 40},
+                "angle": 0,
+                "originalText": "early id",
+            },
+        ]
+
+        result = self.module.resolve_stage2_layout(blocks, domain="UI")
+
+        self.assertEqual(result.reading_order_source, "heuristic")
+        self.assertEqual(result.ordered_block_ids, ("block_002", "block_010"))
 
     def test_same_input_replays_identically(self):
         blocks = self.make_ui_blocks()
