@@ -199,7 +199,7 @@ def derive_render_action_state(
 ) -> str:
     if not is_mapping_valid:
         return "blocked_by_validator"
-    if snapshot_status == "LOCKED":
+    if snapshot_status in ("LOCKED", "ARCHIVED"):
         return "blocked_by_lock"
     if job_status in ACTIVE_RENDER_JOB_STATUSES:
         return "blocked_by_active_job"

@@ -133,6 +133,14 @@ class EditorCanvasInvariantTests(unittest.TestCase):
         self.assertEqual(
             self.module.derive_render_action_state(
                 is_mapping_valid=True,
+                snapshot_status="ARCHIVED",
+                job_status=None,
+            ),
+            "blocked_by_lock",
+        )
+        self.assertEqual(
+            self.module.derive_render_action_state(
+                is_mapping_valid=True,
                 snapshot_status="DRAFT",
                 job_status="RUNNING",
             ),
