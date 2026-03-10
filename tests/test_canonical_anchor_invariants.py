@@ -102,6 +102,33 @@ class CanonicalAnchorInvariantTests(unittest.TestCase):
 
         self.assertEqual(report.missing_anchors, ("block_010", "block_111"))
 
+    def test_validator_report_is_stable_across_reordered_inputs_and_runs(self):
+        blocks = [
+            {"id": "block_111", "blockType": "TEXT", "originalText": "one one one"},
+            {"id": "block_010", "blockType": "TEXT", "originalText": "ten"},
+            {"id": "block_002", "blockType": "TEXT", "originalText": "two"},
+        ]
+        reversed_blocks = list(reversed(blocks))
+        markdown = "\n".join(
+            [
+                "[orphan z]{#block_999}",
+                "[two]{#block_002}",
+                "[duplicate second]{#block_010}",
+                "[orphan a]{#block_001}",
+                "[duplicate first]{#block_010}",
+            ]
+        )
+
+        first = self.module.validate_anchor_mapping(blocks, markdown)
+        second = self.module.validate_anchor_mapping(reversed_blocks, markdown)
+        third = self.module.validate_anchor_mapping(blocks, markdown)
+
+        self.assertEqual(first.to_payload(), second.to_payload())
+        self.assertEqual(first.to_payload(), third.to_payload())
+        self.assertEqual(first.missing_anchors, ("block_111",))
+        self.assertEqual(first.duplicate_anchors, ("block_010",))
+        self.assertEqual(first.orphan_anchors, ("block_001", "block_999"))
+
     def test_normalization_accepts_utf8_bom_bytes_and_removes_zero_width_chars(self):
         normalized = self.module.normalize_anchor_text(
             b"\xef\xbb\xbfHello\xe2\x80\x8b \xe4\xb8\x96\xe7\x95\x8c"
