@@ -41,6 +41,9 @@ class RenderJobInvariantTests(unittest.TestCase):
         self.assertIsNotNone(decision.audit_event)
         self.assertEqual(decision.audit_event["result_code"], 202)
         self.assertEqual(decision.audit_event["request_id"], "req-1")
+        self.assertEqual(decision.execution_profile.delivery_mode, "preview")
+        self.assertEqual(decision.execution_profile.quality_mode, "balanced")
+        self.assertEqual(decision.execution_profile.artifact_type, "stage4-preview")
 
     def test_same_scope_and_hash_reuses_active_job(self):
         store = self.module.InMemoryRenderJobStore()
@@ -188,6 +191,104 @@ class RenderJobInvariantTests(unittest.TestCase):
         )
         self.assertEqual(conflict.action, "reject")
         self.assertEqual(conflict.error_code, "ERROR_IDEMPOTENCY_CONFLICT")
+
+    def test_export_mode_uses_quality_first_profile(self):
+        store = self.module.InMemoryRenderJobStore()
+
+        decision = store.submit(
+            workspace_id="w-export",
+            document_id="d-export",
+            endpoint="/v2/render",
+            actor_id="a-export",
+            idempotency_key_hash="k-export",
+            request_hash="r-export",
+            request_id="req-export",
+            delivery_mode="export",
+        )
+
+        self.assertEqual(decision.action, "create")
+        self.assertEqual(decision.execution_profile.delivery_mode, "export")
+        self.assertEqual(decision.execution_profile.quality_mode, "high")
+        self.assertEqual(decision.execution_profile.artifact_type, "stage4-render")
+        self.assertEqual(decision.execution_profile.optimization_goal, "quality_first")
+        self.assertFalse(decision.execution_profile.allow_budget_pressure_degrade)
+
+    def test_completed_preview_job_does_not_reuse_export_job_scope(self):
+        store = self.module.InMemoryRenderJobStore()
+        preview = store.submit(
+            workspace_id="w1",
+            document_id="d-split",
+            endpoint="/v2/render",
+            actor_id="a1",
+            idempotency_key_hash="k-shared",
+            request_hash="r-shared",
+            request_id="req-preview",
+            delivery_mode="preview",
+        )
+        store.set_status(preview.job.job_id, "COMPLETED")
+
+        export = store.submit(
+            workspace_id="w1",
+            document_id="d-split",
+            endpoint="/v2/render",
+            actor_id="a1",
+            idempotency_key_hash="k-shared",
+            request_hash="r-shared",
+            request_id="req-export-same-key",
+            delivery_mode="export",
+        )
+
+        self.assertEqual(export.action, "create")
+        self.assertNotEqual(preview.job.job_id, export.job.job_id)
+        self.assertEqual(export.job.delivery_mode, "export")
+
+    def test_preview_export_semantic_parity_normalizes_warning_order(self):
+        preview = self.module.build_semantic_contract(
+            mapping_digest="map-v1",
+            fallback_decision="solid_patch",
+            warning_codes=("WARN_COMPLEX_BG", "WARN_OVERFLOW_UNRESOLVED"),
+            error_code=None,
+            manifest_fingerprint="manifest-v3",
+        )
+        export = self.module.build_semantic_contract(
+            mapping_digest="map-v1",
+            fallback_decision="solid_patch",
+            warning_codes=("WARN_OVERFLOW_UNRESOLVED", "WARN_COMPLEX_BG"),
+            error_code=None,
+            manifest_fingerprint="manifest-v3",
+        )
+
+        parity = self.module.compare_semantic_contracts(preview, export)
+
+        self.assertEqual(parity.status, "match")
+        self.assertEqual(parity.mismatch_fields, ())
+        self.module.assert_semantic_parity(preview, export)
+
+    def test_preview_export_semantic_parity_rejects_fallback_drift(self):
+        preview = self.module.build_semantic_contract(
+            mapping_digest="map-v1",
+            fallback_decision="solid_patch",
+            warning_codes=("WARN_COMPLEX_BG",),
+            error_code=None,
+            manifest_fingerprint="manifest-v3",
+        )
+        export = self.module.build_semantic_contract(
+            mapping_digest="map-v1",
+            fallback_decision="inpaint_ns",
+            warning_codes=("WARN_COMPLEX_BG",),
+            error_code=None,
+            manifest_fingerprint="manifest-v3",
+        )
+
+        parity = self.module.compare_semantic_contracts(preview, export)
+
+        self.assertEqual(parity.status, "mismatch")
+        self.assertEqual(parity.mismatch_fields, ("fallback_decision",))
+        with self.assertRaisesRegex(
+            self.module.RenderJobInvariantError,
+            "fallback_decision",
+        ):
+            self.module.assert_semantic_parity(preview, export)
 
     def test_submit_rejects_missing_actor_identity(self):
         store = self.module.InMemoryRenderJobStore()

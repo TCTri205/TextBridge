@@ -18,6 +18,14 @@ ACTIVE_JOB_STATUSES = {"PENDING", "RUNNING"}
 TERMINAL_JOB_STATUSES = {"COMPLETED", "FAILED"}
 ALL_JOB_STATUSES = ACTIVE_JOB_STATUSES | TERMINAL_JOB_STATUSES
 RENDER_ENDPOINT = "/v2/render"
+DELIVERY_MODES = {"preview", "export"}
+SEMANTIC_DIFF_FIELDS = (
+    "mapping_digest",
+    "fallback_decision",
+    "warning_codes",
+    "error_code",
+    "manifest_fingerprint",
+)
 GUARDRAIL_ERROR_MESSAGES = {
     "ERROR_PAYLOAD_TOO_LARGE": "Request payload exceeds the configured size limit",
     "ERROR_PAGE_COUNT_LIMIT_EXCEEDED": "Document page count exceeds the configured page limit",
@@ -32,6 +40,30 @@ class RenderJobInvariantError(ValueError):
 
 
 @dataclass(frozen=True)
+class RenderExecutionProfile:
+    delivery_mode: str
+    quality_mode: str
+    artifact_type: str
+    optimization_goal: str
+    allow_budget_pressure_degrade: bool
+
+
+@dataclass(frozen=True)
+class RenderSemanticContract:
+    mapping_digest: str
+    fallback_decision: str
+    warning_codes: tuple[str, ...]
+    error_code: str | None
+    manifest_fingerprint: str
+
+
+@dataclass(frozen=True)
+class SemanticParityDecision:
+    status: str
+    mismatch_fields: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class RenderJob:
     job_id: str
     workspace_id: str
@@ -41,6 +73,7 @@ class RenderJob:
     idempotency_key_hash: str
     request_hash: str
     status: str = "PENDING"
+    delivery_mode: str = "preview"
 
 
 @dataclass(frozen=True)
@@ -51,6 +84,7 @@ class RenderSubmitDecision:
     status_code: int = 202
     reason: str | None = None
     audit_event: dict[str, object] | None = None
+    execution_profile: RenderExecutionProfile | None = None
 
 
 @dataclass(frozen=True)
@@ -78,6 +112,116 @@ def _assert_valid_status(status: str) -> None:
         allowed = sorted(ALL_JOB_STATUSES)
         raise RenderJobInvariantError(
             f"Unknown render job status '{status}'. Allowed: {allowed}"
+        )
+
+
+def _normalize_delivery_mode(delivery_mode: str) -> str:
+    normalized = _require_non_empty(delivery_mode, "delivery_mode").lower()
+    if normalized not in DELIVERY_MODES:
+        allowed = sorted(DELIVERY_MODES)
+        raise RenderJobInvariantError(
+            f"Unknown delivery mode '{delivery_mode}'. Allowed: {allowed}"
+        )
+    return normalized
+
+
+def resolve_render_execution_profile(
+    *,
+    delivery_mode: str,
+    quality_mode: str | None = None,
+    artifact_type: str | None = None,
+) -> RenderExecutionProfile:
+    normalized_mode = _normalize_delivery_mode(delivery_mode)
+    default_quality = "balanced" if normalized_mode == "preview" else "high"
+    default_artifact = (
+        "stage4-preview" if normalized_mode == "preview" else "stage4-render"
+    )
+
+    normalized_quality = default_quality
+    if quality_mode is not None:
+        normalized_quality = _require_non_empty(quality_mode, "quality_mode").lower()
+        if normalized_quality != default_quality:
+            raise RenderJobInvariantError(
+                "quality_mode override must match the canonical delivery-mode profile"
+            )
+
+    normalized_artifact = default_artifact
+    if artifact_type is not None:
+        normalized_artifact = _require_non_empty(
+            artifact_type,
+            "artifact_type",
+        ).lower()
+        if normalized_artifact != default_artifact:
+            raise RenderJobInvariantError(
+                "artifact_type override must match the canonical delivery-mode profile"
+            )
+
+    return RenderExecutionProfile(
+        delivery_mode=normalized_mode,
+        quality_mode=normalized_quality,
+        artifact_type=normalized_artifact,
+        optimization_goal=(
+            "latency_first" if normalized_mode == "preview" else "quality_first"
+        ),
+        allow_budget_pressure_degrade=(normalized_mode == "preview"),
+    )
+
+
+def build_semantic_contract(
+    *,
+    mapping_digest: str,
+    fallback_decision: str,
+    warning_codes: tuple[str, ...] | list[str],
+    error_code: str | None,
+    manifest_fingerprint: str,
+) -> RenderSemanticContract:
+    if not isinstance(warning_codes, (list, tuple)):
+        raise RenderJobInvariantError("warning_codes must be a list or tuple")
+    normalized_warning_codes = tuple(
+        sorted(_require_non_empty(code, "warning_code") for code in warning_codes)
+    )
+    normalized_error = None
+    if error_code is not None:
+        normalized_error = _require_non_empty(error_code, "error_code")
+    return RenderSemanticContract(
+        mapping_digest=_require_non_empty(mapping_digest, "mapping_digest"),
+        fallback_decision=_require_non_empty(
+            fallback_decision,
+            "fallback_decision",
+        ),
+        warning_codes=normalized_warning_codes,
+        error_code=normalized_error,
+        manifest_fingerprint=_require_non_empty(
+            manifest_fingerprint,
+            "manifest_fingerprint",
+        ),
+    )
+
+
+def compare_semantic_contracts(
+    preview_contract: RenderSemanticContract,
+    export_contract: RenderSemanticContract,
+) -> SemanticParityDecision:
+    mismatch_fields = tuple(
+        field_name
+        for field_name in SEMANTIC_DIFF_FIELDS
+        if getattr(preview_contract, field_name) != getattr(export_contract, field_name)
+    )
+    return SemanticParityDecision(
+        status="match" if not mismatch_fields else "mismatch",
+        mismatch_fields=mismatch_fields,
+    )
+
+
+def assert_semantic_parity(
+    preview_contract: RenderSemanticContract,
+    export_contract: RenderSemanticContract,
+) -> None:
+    parity = compare_semantic_contracts(preview_contract, export_contract)
+    if parity.status != "match":
+        raise RenderJobInvariantError(
+            "Preview/export semantic parity violated: "
+            f"{', '.join(parity.mismatch_fields)}"
         )
 
 
@@ -370,6 +514,7 @@ def evaluate_render_submit(
     actor_id: str,
     idempotency_key_hash: str,
     request_hash: str,
+    delivery_mode: str = "preview",
 ) -> RenderSubmitDecision:
     """Compute canonical submit behavior for a render request.
 
@@ -388,6 +533,7 @@ def evaluate_render_submit(
         idempotency_key_hash, "idempotency_key_hash"
     )
     request_hash = _require_non_empty(request_hash, "request_hash")
+    execution_profile = resolve_render_execution_profile(delivery_mode=delivery_mode)
 
     assert_single_active_job_per_document(jobs)
 
@@ -398,16 +544,22 @@ def evaluate_render_submit(
         and job.endpoint == endpoint
         and job.actor_id == actor_id
         and job.idempotency_key_hash == idempotency_key_hash
+        and job.delivery_mode == execution_profile.delivery_mode
     ]
 
     if scoped_jobs:
         job = scoped_jobs[0]
         if job.request_hash == request_hash:
-            return RenderSubmitDecision(action="reuse", job=job)
+            return RenderSubmitDecision(
+                action="reuse",
+                job=job,
+                execution_profile=execution_profile,
+            )
         return RenderSubmitDecision(
             action="reject",
             job=job,
             error_code="ERROR_IDEMPOTENCY_CONFLICT",
+            execution_profile=execution_profile,
         )
 
     active_same_doc = [
@@ -421,9 +573,14 @@ def evaluate_render_submit(
             action="reject",
             job=active_same_doc[0],
             error_code="ERROR_RENDER_ALREADY_IN_PROGRESS",
+            execution_profile=execution_profile,
         )
 
-    return RenderSubmitDecision(action="create", job=None)
+    return RenderSubmitDecision(
+        action="create",
+        job=None,
+        execution_profile=execution_profile,
+    )
 
 
 class InMemoryRenderJobStore:
@@ -464,6 +621,7 @@ class InMemoryRenderJobStore:
         rate_limit_remaining: int | None = None,
         quota_remaining: int | None = None,
         retry_after_seconds: int | None = None,
+        delivery_mode: str = "preview",
     ) -> RenderSubmitDecision:
         workspace_id = _require_non_empty(workspace_id, "workspace_id")
         document_id = _require_non_empty(document_id, "document_id")
@@ -474,6 +632,7 @@ class InMemoryRenderJobStore:
         )
         request_hash = _require_non_empty(request_hash, "request_hash")
         request_id = _require_non_empty(request_id, "request_id")
+        execution_profile = resolve_render_execution_profile(delivery_mode=delivery_mode)
 
         with self._lock:
             guardrail = evaluate_render_guardrail(
@@ -501,6 +660,7 @@ class InMemoryRenderJobStore:
                     status_code=guardrail.status_code,
                     reason=guardrail.reason,
                     audit_event=guardrail.audit_event,
+                    execution_profile=execution_profile,
                 )
 
             decision = evaluate_render_submit(
@@ -511,6 +671,7 @@ class InMemoryRenderJobStore:
                 actor_id=actor_id,
                 idempotency_key_hash=idempotency_key_hash,
                 request_hash=request_hash,
+                delivery_mode=delivery_mode,
             )
 
             if decision.action == "create":
@@ -524,6 +685,7 @@ class InMemoryRenderJobStore:
                     idempotency_key_hash=idempotency_key_hash,
                     request_hash=request_hash,
                     status="PENDING",
+                    delivery_mode=execution_profile.delivery_mode,
                 )
                 self._jobs.append(job)
                 return RenderSubmitDecision(
@@ -532,6 +694,7 @@ class InMemoryRenderJobStore:
                     status_code=202,
                     reason="render_accepted",
                     audit_event=guardrail.audit_event,
+                    execution_profile=execution_profile,
                 )
 
             return decision
