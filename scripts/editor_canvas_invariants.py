@@ -19,7 +19,9 @@ NON_EDITABLE_BLOCK_TYPES = ("FIGURE", "TABLE", "DECORATIVE")
 CLIENT_MARKDOWN_SYNTAX_INVALID = "CLIENT_MARKDOWN_SYNTAX_INVALID"
 ERROR_MAPPING_FAILED = "ERROR_MAPPING_FAILED"
 ERROR_SNAPSHOT_CONFLICT = "ERROR_SNAPSHOT_CONFLICT"
+ERROR_RENDER_ALREADY_IN_PROGRESS = "ERROR_RENDER_ALREADY_IN_PROGRESS"
 ACTIVE_RENDER_JOB_STATUSES = ("PENDING", "RUNNING")
+TERMINAL_RENDER_JOB_STATUSES = ("COMPLETED", "FAILED")
 ANCHOR_TOKEN_PATTERN = re.compile(r"\[(?P<label>[^\]]+)\]\{#(?P<block_id>[A-Za-z0-9_-]+)\}")
 
 
@@ -204,6 +206,83 @@ def derive_render_action_state(
     if job_status in ACTIVE_RENDER_JOB_STATUSES:
         return "blocked_by_active_job"
     return "enabled"
+
+
+def derive_next_job_poll_delay_ms(
+    *,
+    job_status: str,
+    pending_ms: int,
+    running_ms: int,
+    background_multiplier: int,
+    is_background: bool,
+    retry_after_seconds: int | None = None,
+) -> int | None:
+    job_status = _require_string(job_status, "job_status").upper()
+    if job_status in TERMINAL_RENDER_JOB_STATUSES:
+        return None
+    if job_status not in ACTIVE_RENDER_JOB_STATUSES:
+        raise EditorCanvasInvariantError(f"Unsupported job status '{job_status}'")
+
+    if not isinstance(pending_ms, int) or pending_ms <= 0:
+        raise EditorCanvasInvariantError("pending_ms must be a positive integer")
+    if not isinstance(running_ms, int) or running_ms <= 0:
+        raise EditorCanvasInvariantError("running_ms must be a positive integer")
+    if not isinstance(background_multiplier, int) or background_multiplier < 1:
+        raise EditorCanvasInvariantError("background_multiplier must be >= 1")
+
+    if retry_after_seconds is not None:
+        if not isinstance(retry_after_seconds, int) or retry_after_seconds <= 0:
+            raise EditorCanvasInvariantError("retry_after_seconds must be a positive integer")
+        return retry_after_seconds * 1000
+
+    base_delay = pending_ms if job_status == "PENDING" else running_ms
+    if is_background:
+        return base_delay * background_multiplier
+    return base_delay
+
+
+def apply_render_submit_result(
+    *,
+    current_job_id: str | None,
+    current_job_status: str | None,
+    response_code: str | None,
+    error_details: dict[str, object] | None = None,
+    accepted_job_id: str | None = None,
+) -> dict[str, object]:
+    if response_code is None:
+        next_job_id = _require_string(accepted_job_id, "accepted_job_id")
+        return {
+            "activeJobId": next_job_id,
+            "jobStatus": "PENDING",
+            "renderActionState": "blocked_by_active_job",
+            "followExistingJob": False,
+        }
+
+    if response_code != ERROR_RENDER_ALREADY_IN_PROGRESS:
+        raise EditorCanvasInvariantError(f"Unsupported render response code '{response_code}'")
+
+    if not isinstance(error_details, dict):
+        raise EditorCanvasInvariantError("error_details must be provided for active-job conflicts")
+    active_job_id = _require_string(
+        str(error_details.get("activeJobId", "")),
+        "error_details.activeJobId",
+    )
+    active_job_status = _require_string(
+        str(error_details.get("activeJobStatus", "")),
+        "error_details.activeJobStatus",
+    ).upper()
+    if active_job_status not in ACTIVE_RENDER_JOB_STATUSES:
+        raise EditorCanvasInvariantError(
+            "error_details.activeJobStatus must be PENDING or RUNNING"
+        )
+
+    return {
+        "activeJobId": active_job_id,
+        "jobStatus": active_job_status,
+        "renderActionState": "blocked_by_active_job",
+        "followExistingJob": current_job_id != active_job_id
+        or current_job_status != active_job_status,
+    }
 
 
 def apply_patch_response(

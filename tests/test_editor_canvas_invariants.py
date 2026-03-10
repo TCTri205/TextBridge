@@ -155,6 +155,86 @@ class EditorCanvasInvariantTests(unittest.TestCase):
             "enabled",
         )
 
+    def test_render_submit_conflict_follows_existing_active_job(self):
+        result = self.module.apply_render_submit_result(
+            current_job_id=None,
+            current_job_status=None,
+            response_code=self.module.ERROR_RENDER_ALREADY_IN_PROGRESS,
+            error_details={
+                "documentId": "doc-1",
+                "activeJobId": "job-existing",
+                "activeJobStatus": "RUNNING",
+            },
+        )
+
+        self.assertEqual(result["activeJobId"], "job-existing")
+        self.assertEqual(result["jobStatus"], "RUNNING")
+        self.assertEqual(result["renderActionState"], "blocked_by_active_job")
+        self.assertTrue(result["followExistingJob"])
+
+    def test_render_submit_accepts_new_job_and_blocks_cta(self):
+        result = self.module.apply_render_submit_result(
+            current_job_id=None,
+            current_job_status=None,
+            response_code=None,
+            accepted_job_id="job-new",
+        )
+
+        self.assertEqual(result["activeJobId"], "job-new")
+        self.assertEqual(result["jobStatus"], "PENDING")
+        self.assertEqual(result["renderActionState"], "blocked_by_active_job")
+        self.assertFalse(result["followExistingJob"])
+
+    def test_poll_delay_uses_server_retry_after_over_local_cadence(self):
+        delay_ms = self.module.derive_next_job_poll_delay_ms(
+            job_status="RUNNING",
+            pending_ms=2500,
+            running_ms=1200,
+            background_multiplier=3,
+            is_background=True,
+            retry_after_seconds=7,
+        )
+
+        self.assertEqual(delay_ms, 7000)
+
+    def test_poll_delay_falls_back_to_status_cadence_and_background_multiplier(self):
+        pending_delay = self.module.derive_next_job_poll_delay_ms(
+            job_status="PENDING",
+            pending_ms=2500,
+            running_ms=1200,
+            background_multiplier=3,
+            is_background=False,
+        )
+        running_background_delay = self.module.derive_next_job_poll_delay_ms(
+            job_status="RUNNING",
+            pending_ms=2500,
+            running_ms=1200,
+            background_multiplier=3,
+            is_background=True,
+        )
+
+        self.assertEqual(pending_delay, 2500)
+        self.assertEqual(running_background_delay, 3600)
+
+    def test_terminal_job_status_stops_polling_even_in_background(self):
+        completed_delay = self.module.derive_next_job_poll_delay_ms(
+            job_status="COMPLETED",
+            pending_ms=2500,
+            running_ms=1200,
+            background_multiplier=3,
+            is_background=True,
+        )
+        failed_delay = self.module.derive_next_job_poll_delay_ms(
+            job_status="FAILED",
+            pending_ms=2500,
+            running_ms=1200,
+            background_multiplier=3,
+            is_background=False,
+        )
+
+        self.assertIsNone(completed_delay)
+        self.assertIsNone(failed_delay)
+
     def test_snapshot_conflict_keeps_local_draft_and_stops_auto_persist(self):
         result = self.module.apply_patch_response(
             local_markdown="[Draft]{#block_text_001}",
