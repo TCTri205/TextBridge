@@ -34,8 +34,13 @@ class RuntimeRetryProfileConfigTests(unittest.TestCase):
         self.assertEqual(canonical["retryPolicies"]["transientFailure"]["baseDelayMs"], 300)
         self.assertEqual(canonical["retryPolicies"]["nearOom"]["maxAttempts"], 2)
         self.assertEqual(canonical["retryPolicies"]["nearOom"]["baseDelayMs"], 1000)
+        self.assertTrue(canonical["retryPolicies"]["nearOom"]["requiresDegrade"])
         self.assertEqual(canonical["retryPolicies"]["validationError"]["maxAttempts"], 0)
         self.assertTrue(canonical["retryPolicies"]["timeoutP99Guard"]["stopRetry"])
+        self.assertTrue(canonical["worker"]["softCircuitBreaker"]["pauseConsume"])
+        self.assertTrue(
+            canonical["worker"]["softCircuitBreaker"]["gracefulRecycleAfterActiveJob"]
+        )
 
     def test_workers_consume_canonical_profile(self):
         canonical = json.loads(CANONICAL_PROFILE_PATH.read_text(encoding="utf-8"))
@@ -53,6 +58,10 @@ class RuntimeRetryProfileConfigTests(unittest.TestCase):
         self.assertEqual(render_job.queue_prefetch, canonical["worker"]["queuePrefetch"])
         self.assertEqual(parse_job.retry_policies["validationError"]["maxAttempts"], 0)
         self.assertEqual(render_job.retry_policies["nearOom"]["maxAttempts"], 2)
+        self.assertEqual(
+            render_job.soft_circuit_breaker["memoryPressureFraction"],
+            canonical["worker"]["softCircuitBreaker"]["memoryPressureFraction"],
+        )
 
     def test_local_compose_pins_worker_8gb_env(self):
         canonical = json.loads(CANONICAL_PROFILE_PATH.read_text(encoding="utf-8"))
