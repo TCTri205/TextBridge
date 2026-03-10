@@ -1,0 +1,140 @@
+{
+  "schemaVersion": "1.0.0",
+  "manifestVersion": "e8-s1-mvp-2026-03-10",
+  "generatedAt": "2026-03-10",
+  "requiredDomains": {
+    "UI": 20,
+    "MANGA": 20
+  },
+  "freshnessPolicy": {
+    "maxAgeDays": 90
+  },
+  "domains": [
+    {
+      "domain": "UI",
+      "label": "UI",
+      "collectedAt": "2026-02-20",
+      "pageIds": [
+        "ui-001",
+        "ui-002",
+        "ui-003",
+        "ui-004",
+        "ui-005",
+        "ui-006",
+        "ui-007",
+        "ui-008",
+        "ui-009",
+        "ui-010",
+        "ui-011",
+        "ui-012",
+        "ui-013",
+        "ui-014",
+        "ui-015",
+        "ui-016",
+        "ui-017",
+        "ui-018",
+        "ui-019",
+        "ui-020"
+      ]
+    },
+    {
+      "domain": "MANGA",
+      "label": "MANGA",
+      "collectedAt": "2026-02-22",
+      "pageIds": [
+        "manga-001",
+        "manga-002",
+        "manga-003",
+        "manga-004",
+        "manga-005",
+        "manga-006",
+        "manga-007",
+        "manga-008",
+        "manga-009",
+        "manga-010",
+        "manga-011",
+        "manga-012",
+        "manga-013",
+        "manga-014",
+        "manga-015",
+        "manga-016",
+        "manga-017",
+        "manga-018",
+        "manga-019",
+        "manga-020"
+      ]
+    }
+  ],
+  "boundaryFixtures": [
+    {
+      "fixtureId": "ui-stage3-low-01",
+      "domain": "UI",
+      "policyFamily": "stage3-threshold",
+      "threshold": 0.35,
+      "tolerance": 0.02
+    },
+    {
+      "fixtureId": "ui-stage3-low-02",
+      "domain": "UI",
+      "policyFamily": "stage3-threshold",
+      "threshold": 0.34,
+      "tolerance": 0.02
+    },
+    {
+      "fixtureId": "ui-stage3-high-01",
+      "domain": "UI",
+      "policyFamily": "stage3-threshold",
+      "threshold": 0.65,
+      "tolerance": 0.02
+    },
+    {
+      "fixtureId": "ui-stage3-high-02",
+      "domain": "UI",
+      "policyFamily": "stage3-threshold",
+      "threshold": 0.64,
+      "tolerance": 0.02
+    },
+    {
+      "fixtureId": "manga-stage3-low-01",
+      "domain": "MANGA",
+      "policyFamily": "stage3-threshold",
+      "threshold": 0.35,
+      "tolerance": 0.02
+    },
+    {
+      "fixtureId": "manga-stage3-low-02",
+      "domain": "MANGA",
+      "policyFamily": "stage3-threshold",
+      "threshold": 0.36,
+      "tolerance": 0.02
+    },
+    {
+      "fixtureId": "manga-stage3-high-01",
+      "domain": "MANGA",
+      "policyFamily": "stage3-threshold",
+      "threshold": 0.65,
+      "tolerance": 0.02
+    },
+    {
+      "fixtureId": "manga-stage3-high-02",
+      "domain": "MANGA",
+      "policyFamily": "stage3-threshold",
+      "threshold": 0.66,
+      "tolerance": 0.02
+    },
+    {
+      "fixtureId": "ui-overflow-fit-01",
+      "domain": "UI",
+      "policyFamily": "overflow-fit",
+      "threshold": 0.5,
+      "tolerance": 0.15
+    },
+    {
+      "fixtureId": "manga-overflow-fit-01",
+      "domain": "MANGA",
+      "policyFamily": "overflow-fit",
+      "threshold": 0.5,
+      "tolerance": 0.15
+    }
+  ]
+}
