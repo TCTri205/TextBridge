@@ -4,6 +4,7 @@ import pathlib
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -31,6 +32,11 @@ class TextBridgeSelectorFaultTests(unittest.TestCase):
         return {
             "id": issue_id,
             "title": "Fault Injection Task",
+            "issue_type": "task",
+            "status": "open",
+            "external_ref": "E9-S9-T1",
+            "labels": ["subtask", "story:E9-S9"],
+            "priority": 2,
             "owned_paths": [],
             "shared_paths": [],
             "no_touch_paths": [],
@@ -100,6 +106,88 @@ class TextBridgeSelectorFaultTests(unittest.TestCase):
             self.assertEqual(len(attempts), 1)
             self.assertEqual(attempts[0]["terminal_failure"], "pending_release_failed")
             self.assertFalse(attempts[0]["ok"])
+
+    def test_hydrate_issue_isolation_from_comment_metadata(self):
+        issue = self._minimal_issue()
+        issue["comments"] = [
+            {
+                "text": "Isolation metadata: owned_paths=scripts/a.py, tests/test_a.py; shared_paths=none; no_touch=docs/**."
+            }
+        ]
+
+        with mock.patch.object(self.module, "_repo_root_from_script", return_value=ROOT):
+            hydrated = self.module._hydrate_issue_isolation(issue, None, ROOT)
+
+        self.assertEqual(hydrated["owned_paths"], ["scripts/a.py", "tests/test_a.py"])
+        self.assertEqual(hydrated["shared_paths"], [])
+        self.assertEqual(hydrated["no_touch_paths"], ["docs/**"])
+        self.assertEqual(hydrated["isolation_metadata_source"], "comment")
+        self.assertEqual(hydrated["isolation_metadata_status"], "ready")
+
+    def test_hydrate_issue_isolation_from_scope_note(self):
+        issue = self._minimal_issue()
+        issue["external_ref"] = "E9-S9-T1"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo_root = pathlib.Path(tmp)
+            scope_dir = repo_root / "docs" / "09_Execution_Governance"
+            scope_dir.mkdir(parents=True, exist_ok=True)
+            scope_path = scope_dir / "E9-S9-T1_Scope_Note.md"
+            scope_path.write_text(
+                "\n".join(
+                    [
+                        "# Scope Note",
+                        "## Isolation Metadata (for parallel-safe execution)",
+                        "",
+                        "- `owned_paths`: `docs/09_Execution_Governance/E9-S9-T1_Scope_Note.md`",
+                        "- `shared_paths`: `none`",
+                        "- `no_touch`: `docs/06_Frontend_Design/**`",
+                        "",
+                        "## Verification",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+
+            hydrated = self.module._hydrate_issue_isolation(issue, None, repo_root)
+
+        self.assertEqual(
+            hydrated["owned_paths"],
+            ["docs/09_Execution_Governance/E9-S9-T1_Scope_Note.md"],
+        )
+        self.assertEqual(hydrated["shared_paths"], [])
+        self.assertEqual(hydrated["no_touch_paths"], ["docs/06_Frontend_Design/**"])
+        self.assertEqual(hydrated["isolation_metadata_source"], "scope_note")
+        self.assertEqual(hydrated["isolation_metadata_status"], "ready")
+
+    def test_parallel_selection_excludes_missing_owned_paths_metadata(self):
+        issue_missing = self._minimal_issue("TextBridge-test.1.1.1")
+        issue_missing["comments"] = [{"text": "Isolation metadata: no_touch=docs/**."}]
+        issue_ready = self._minimal_issue("TextBridge-test.1.1.2")
+        issue_ready["external_ref"] = "E9-S10-T1"
+        issue_ready["labels"] = ["subtask", "story:E9-S10"]
+        issue_ready["comments"] = [{"text": "Isolation metadata: owned_paths=scripts/b.py; shared_paths=none; no_touch=docs/**."}]
+
+        hydrated = [
+            self.module._hydrate_issue_isolation(issue_missing, None, ROOT),
+            self.module._hydrate_issue_isolation(issue_ready, None, ROOT),
+        ]
+
+        leaves, excluded_assigned, excluded_story, excluded_paths, excluded_missing = self.module._eligible_leaves(
+            hydrated,
+            dep_index=None,
+            include_in_progress=False,
+            blocked_story_tokens=set(),
+            active_allocations=[],
+            assigned_task_ids=set(),
+            require_parallel_safe_metadata=True,
+        )
+
+        self.assertEqual([item["id"] for item in leaves], ["TextBridge-test.1.1.2"])
+        self.assertEqual(excluded_assigned, 0)
+        self.assertEqual(excluded_story, 0)
+        self.assertEqual(excluded_paths, 0)
+        self.assertEqual(excluded_missing, 1)
 
 
 if __name__ == "__main__":

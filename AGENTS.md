@@ -5,12 +5,15 @@ This project uses **bd** (beads) for issue tracking. Run `bd onboard` to get sta
 ## Quick Reference
 
 ```bash
-bd ready              # Find available work
-bd show <id>          # View issue details
-bd update <id> --status in_progress  # Claim work
-bd close <id>         # Complete work
-bd sync               # Sync with git
+bd --no-daemon ready              # Find available work
+bd --no-daemon show <id>          # View issue details
+bd --no-daemon update <id> --status in_progress  # Claim work
+bd --no-daemon close <id>         # Complete work
+bd --no-daemon sync               # Sync with git
 ```
+
+- Repo policy: use `bd --no-daemon` for runtime beads operations to avoid daemon/database mismatch.
+- If beads reports database staleness against JSONL, recover with `bd --no-daemon sync --import-only`.
 
 ## Git Flow (PR-only)
 
@@ -38,7 +41,7 @@ gh pr create --title "<title>" --body-file .github/PULL_REQUEST_TEMPLATE.md
 4. **PUSH TO REMOTE** - Mandatory for checkpoint sessions:
    ```bash
    git pull --rebase
-   bd sync
+   bd --no-daemon sync
    git push
    git status  # MUST show "up to date with origin"
    ```
@@ -48,6 +51,7 @@ gh pr create --title "<title>" --body-file .github/PULL_REQUEST_TEMPLATE.md
 
 **CRITICAL RULES:**
 - Commit per completed leaf task/subtask when scope is isolated; still use story/module checkpoint cadence for PR closure and mandatory push flow
+- For non-checkpoint leaf-task commits, do not mix broad `.beads/issues.jsonl` sync churn into the task commit; unstage it unless the task explicitly changes backlog state
 - For non-checkpoint sessions, handoff must clearly state `git-deferred (checkpoint not reached)`
 - For checkpoint sessions, do not stop before successful `git push`
 - NEVER say "ready to push when you are" for checkpoint sessions - execute push flow directly
