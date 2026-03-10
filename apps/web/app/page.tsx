@@ -1,6 +1,6 @@
 import { defaultRuntimeProfile } from "@textbridge/config";
 import { runtimeServices } from "@textbridge/contracts";
-import { AppShell, EditorSafetyShell } from "@textbridge/ui";
+import { AppShell, EditorSafetyShell, LargeDocumentVirtualizationShell } from "@textbridge/ui";
 
 export default function HomePage() {
   return (
@@ -11,6 +11,7 @@ export default function HomePage() {
         items={runtimeServices}
       />
       <EditorSafetyShell />
+      <LargeDocumentVirtualizationShell />
     </>
   );
 }

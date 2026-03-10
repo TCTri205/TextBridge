@@ -1,6 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import {
+  LARGE_DOCUMENT_PREFETCH_RADIUS,
+  LARGE_DOCUMENT_TEXT_BLOCK_THRESHOLD,
+  type BlocksWindowRequest,
+  type LoadedPageRange,
+} from "@textbridge/contracts";
 
 export function AppShell(props: { title: string; subtitle: string; items: readonly string[] }) {
   return (
@@ -14,6 +20,55 @@ export function AppShell(props: { title: string; subtitle: string; items: readon
       </ul>
     </main>
   );
+}
+
+type LargeDocumentMode = "standard" | "degraded";
+
+function clampPage(page: number, totalPages: number): number {
+  if (totalPages <= 0) {
+    return 0;
+  }
+  return Math.min(Math.max(page, 0), totalPages - 1);
+}
+
+export function deriveBlocksWindowRequest(
+  currentPage: number,
+  totalPages: number,
+  prefetchRadius = LARGE_DOCUMENT_PREFETCH_RADIUS,
+): BlocksWindowRequest {
+  const safePage = clampPage(currentPage, totalPages);
+  const safeRadius = Math.max(prefetchRadius, 0);
+
+  return {
+    pageStart: Math.max(0, safePage - safeRadius),
+    pageEnd: Math.min(Math.max(totalPages - 1, 0), safePage + safeRadius),
+  };
+}
+
+export function deriveLoadedPageRange(
+  currentPage: number,
+  totalPages: number,
+  prefetchRadius = LARGE_DOCUMENT_PREFETCH_RADIUS,
+): LoadedPageRange {
+  const windowRequest = deriveBlocksWindowRequest(currentPage, totalPages, prefetchRadius);
+  return {
+    from: windowRequest.pageStart,
+    to: windowRequest.pageEnd,
+  };
+}
+
+export function deriveLargeDocumentMode(textBlockCount: number): LargeDocumentMode {
+  return textBlockCount >= LARGE_DOCUMENT_TEXT_BLOCK_THRESHOLD ? "degraded" : "standard";
+}
+
+export function derivePrefetchBehavior(
+  mode: LargeDocumentMode,
+  isBackground: boolean,
+): "viewport_only" | "viewport_plus_neighbors" {
+  if (isBackground || mode === "degraded") {
+    return "viewport_only";
+  }
+  return "viewport_plus_neighbors";
 }
 
 type SaveStatus = "idle" | "debouncing" | "saving" | "saved" | "conflict" | "error";
@@ -139,6 +194,62 @@ export function EditorSafetyShell() {
         </button>
         <button type="button" onClick={() => setJobStatus("COMPLETED")}>
           Job Completed
+        </button>
+      </div>
+    </section>
+  );
+}
+
+export function LargeDocumentVirtualizationShell() {
+  const [currentPage, setCurrentPage] = useState(8);
+  const [totalPages] = useState(24);
+  const [textBlockCount, setTextBlockCount] = useState(1800);
+  const [isBackground, setIsBackground] = useState(false);
+
+  const mode = useMemo(() => deriveLargeDocumentMode(textBlockCount), [textBlockCount]);
+  const prefetchRadius = mode === "degraded" || isBackground ? 0 : LARGE_DOCUMENT_PREFETCH_RADIUS;
+  const windowRequest = useMemo(
+    () => deriveBlocksWindowRequest(currentPage, totalPages, prefetchRadius),
+    [currentPage, prefetchRadius, totalPages],
+  );
+  const loadedPageRange = useMemo(
+    () => deriveLoadedPageRange(currentPage, totalPages, prefetchRadius),
+    [currentPage, prefetchRadius, totalPages],
+  );
+  const prefetchBehavior = useMemo(
+    () => derivePrefetchBehavior(mode, isBackground),
+    [isBackground, mode],
+  );
+
+  return (
+    <section>
+      <h2>Large Document Virtualization Shell</h2>
+      <p>
+        Viewport-aware block loading keeps the editor route aligned with the canonical
+        page-window contract.
+      </p>
+      <p>{`mode=${mode}; currentPage=${currentPage}; textBlockCount=${textBlockCount}; background=${String(isBackground)}`}</p>
+      <p>{`pageStart=${windowRequest.pageStart}; pageEnd=${windowRequest.pageEnd}; loadedPageRange=${loadedPageRange.from}-${loadedPageRange.to}`}</p>
+      <p>{`prefetchBehavior=${prefetchBehavior}`}</p>
+      <div>
+        <button type="button" onClick={() => setCurrentPage((page) => clampPage(page - 1, totalPages))}>
+          Previous Page
+        </button>
+        <button type="button" onClick={() => setCurrentPage((page) => clampPage(page + 1, totalPages))}>
+          Next Page
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            setTextBlockCount((count) =>
+              count >= LARGE_DOCUMENT_TEXT_BLOCK_THRESHOLD ? 1800 : 3600,
+            )
+          }
+        >
+          Toggle Degraded Mode
+        </button>
+        <button type="button" onClick={() => setIsBackground((value) => !value)}>
+          Toggle Background Tab
         </button>
       </div>
     </section>

@@ -15,6 +15,19 @@ export interface JobEnvelope {
   stage: "parse" | "render";
 }
 
+export interface LoadedPageRange {
+  from: number;
+  to: number;
+}
+
+export interface BlocksWindowRequest {
+  pageStart: number;
+  pageEnd: number;
+}
+
+export const LARGE_DOCUMENT_TEXT_BLOCK_THRESHOLD = 3000;
+export const LARGE_DOCUMENT_PREFETCH_RADIUS = 1;
+
 export function createHealthSnapshot(service: RuntimeService, profile: string): HealthSnapshot {
   return {
     service,
