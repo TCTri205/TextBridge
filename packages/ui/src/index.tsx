@@ -22,6 +22,69 @@ export function AppShell(props: { title: string; subtitle: string; items: readon
   );
 }
 
+type SaveOutcome = "saved" | "conflict" | "error";
+
+type UsabilityTelemetrySnapshot = {
+  saveLatencyMs: number | null;
+  saveOutcome: SaveOutcome;
+  conflictCount: number;
+  totalSaves: number;
+};
+
+const focusRingStyle = {
+  outline: "3px solid #0f766e",
+  outlineOffset: "3px",
+};
+
+const criticalBadgeStyle = {
+  display: "inline-block",
+  padding: "0.3rem 0.55rem",
+  borderRadius: "999px",
+  background: "#111827",
+  color: "#f9fafb",
+  fontWeight: 700,
+};
+
+function formatSaveLatencyLabel(saveLatencyMs: number | null): string {
+  if (saveLatencyMs === null) {
+    return "No save recorded yet";
+  }
+  return `${saveLatencyMs} ms`;
+}
+
+function deriveConflictFrequencyLabel(conflictCount: number, totalSaves: number): string {
+  if (totalSaves <= 0) {
+    return "0%";
+  }
+  return `${Math.round((conflictCount / totalSaves) * 100)}%`;
+}
+
+function createTelemetrySnapshot(
+  saveOutcome: SaveOutcome,
+  options: {
+    previous: UsabilityTelemetrySnapshot;
+    saveLatencyMs?: number | null;
+  } = {
+    previous: {
+      saveLatencyMs: null,
+      saveOutcome: "saved",
+      conflictCount: 0,
+      totalSaves: 0,
+    },
+  },
+): UsabilityTelemetrySnapshot {
+  const nextTotalSaves = options.previous.totalSaves + 1;
+  const nextConflictCount =
+    options.previous.conflictCount + (saveOutcome === "conflict" ? 1 : 0);
+
+  return {
+    saveLatencyMs: options.saveLatencyMs ?? options.previous.saveLatencyMs,
+    saveOutcome,
+    conflictCount: nextConflictCount,
+    totalSaves: nextTotalSaves,
+  };
+}
+
 type LargeDocumentMode = "standard" | "degraded";
 
 function clampPage(page: number, totalPages: number): number {
@@ -101,6 +164,124 @@ function deriveBannerMessage(
   return "Local draft is synced with the latest saved snapshot.";
 }
 
+export function AccessibilityTelemetryShell() {
+  const [telemetry, setTelemetry] = useState<UsabilityTelemetrySnapshot>({
+    saveLatencyMs: 480,
+    saveOutcome: "saved",
+    conflictCount: 1,
+    totalSaves: 4,
+  });
+  const [selectedControl, setSelectedControl] = useState<"editor" | "save" | "conflict" | "status">(
+    "editor",
+  );
+
+  const conflictFrequencyLabel = useMemo(
+    () => deriveConflictFrequencyLabel(telemetry.conflictCount, telemetry.totalSaves),
+    [telemetry.conflictCount, telemetry.totalSaves],
+  );
+
+  return (
+    <section aria-labelledby="a11y-telemetry-heading">
+      <h2 id="a11y-telemetry-heading">Accessibility and Telemetry Shell</h2>
+      <p id="a11y-telemetry-summary">
+        Keyboard-safe editor actions, visible focus treatment, and telemetry-safe save metrics.
+      </p>
+      <nav aria-label="Accessibility smoke path">
+        <button
+          type="button"
+          style={selectedControl === "editor" ? focusRingStyle : undefined}
+          onClick={() => setSelectedControl("editor")}
+        >
+          Focus editor region
+        </button>
+        <button
+          type="button"
+          style={selectedControl === "save" ? focusRingStyle : undefined}
+          onClick={() => setSelectedControl("save")}
+        >
+          Focus save action
+        </button>
+        <button
+          type="button"
+          style={selectedControl === "conflict" ? focusRingStyle : undefined}
+          onClick={() => setSelectedControl("conflict")}
+        >
+          Focus conflict state
+        </button>
+      </nav>
+      <div
+        role="region"
+        aria-label="Editor accessibility baseline"
+        aria-describedby="a11y-telemetry-summary"
+        tabIndex={0}
+        style={selectedControl === "editor" ? focusRingStyle : undefined}
+      >
+        <p>
+          <span style={criticalBadgeStyle}>Visible focus</span>{" "}
+          <span style={criticalBadgeStyle}>Contrast-safe critical state</span>
+        </p>
+        <button
+          type="button"
+          aria-describedby="save-latency-metric"
+          style={selectedControl === "save" ? focusRingStyle : undefined}
+          onClick={() =>
+            setTelemetry((previous) =>
+              createTelemetrySnapshot("saved", {
+                previous,
+                saveLatencyMs: 420,
+              }),
+            )
+          }
+        >
+          Record save success
+        </button>
+        <button
+          type="button"
+          aria-describedby="conflict-frequency-metric"
+          style={selectedControl === "conflict" ? focusRingStyle : undefined}
+          onClick={() =>
+            setTelemetry((previous) =>
+              createTelemetrySnapshot("conflict", {
+                previous,
+                saveLatencyMs: 910,
+              }),
+            )
+          }
+        >
+          Record snapshot conflict
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            setTelemetry((previous) =>
+              createTelemetrySnapshot("error", {
+                previous,
+                saveLatencyMs: 1200,
+              }),
+            )
+          }
+        >
+          Record save error
+        </button>
+      </div>
+      <section aria-labelledby="fe-dashboard-heading">
+        <h3 id="fe-dashboard-heading">FE telemetry dashboard</h3>
+        <div role="status" aria-live="polite" style={selectedControl === "status" ? focusRingStyle : undefined}>
+          Latest save outcome: <strong>{telemetry.saveOutcome}</strong>
+        </div>
+        <dl>
+          <dt id="save-latency-metric">Save latency</dt>
+          <dd>{formatSaveLatencyLabel(telemetry.saveLatencyMs)}</dd>
+          <dt>Save outcome</dt>
+          <dd>{telemetry.saveOutcome}</dd>
+          <dt id="conflict-frequency-metric">Conflict frequency</dt>
+          <dd>{conflictFrequencyLabel}</dd>
+        </dl>
+      </section>
+    </section>
+  );
+}
+
 export function EditorSafetyShell() {
   const [localDraft, setLocalDraft] = useState("Initial local draft");
   const [serverDraft, setServerDraft] = useState("Initial local draft");
@@ -136,10 +317,11 @@ export function EditorSafetyShell() {
     <section>
       <h2>Editor Safety Shell</h2>
       <p>{bannerMessage}</p>
-      <p>{pollDelayLabel}</p>
+      <p aria-live="polite">{pollDelayLabel}</p>
       <p>{`saveStatus=${saveStatus}; hasUnsavedChanges=${String(hasUnsavedChanges)}; network=${isNetworkDegraded ? "degraded" : "healthy"}`}</p>
       <textarea
         aria-label="Local draft"
+        aria-describedby="editor-safety-status"
         value={localDraft}
         onChange={(event) => {
           setLocalDraft(event.target.value);
@@ -147,6 +329,9 @@ export function EditorSafetyShell() {
           setSaveStatus("debouncing");
         }}
       />
+      <div id="editor-safety-status" role="status" aria-live="polite">
+        {bannerMessage}
+      </div>
       <div>
         <button
           type="button"
