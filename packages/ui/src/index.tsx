@@ -136,6 +136,13 @@ export function derivePrefetchBehavior(
 
 type SaveStatus = "idle" | "debouncing" | "saving" | "saved" | "conflict" | "error";
 type JobStatus = "PENDING" | "RUNNING" | "COMPLETED" | "FAILED";
+type UserMode = "EDITOR" | "OPERATOR";
+
+type OperatorSurface = {
+  label: string;
+  visibleIn: readonly UserMode[];
+  detail: string;
+};
 
 function derivePollDelayLabel(jobStatus: JobStatus, retryAfterSeconds: number | null): string {
   if (jobStatus === "COMPLETED" || jobStatus === "FAILED") {
@@ -162,6 +169,43 @@ function deriveBannerMessage(
     return "Unsaved local edits are waiting to be persisted.";
   }
   return "Local draft is synced with the latest saved snapshot.";
+}
+
+const operatorSurfaces: readonly OperatorSurface[] = [
+  {
+    label: "Layout, canvas, warnings, and job status",
+    visibleIn: ["EDITOR", "OPERATOR"],
+    detail: "Canonical editor baseline available in both modes.",
+  },
+  {
+    label: "Validator report summary",
+    visibleIn: ["OPERATOR"],
+    detail: "Missing/duplicate/orphan anchor counts only.",
+  },
+  {
+    label: "Deterministic manifest summary",
+    visibleIn: ["OPERATOR"],
+    detail: "Policy versions and runtime fingerprint only.",
+  },
+  {
+    label: "Telemetry-safe diagnostics",
+    visibleIn: ["OPERATOR"],
+    detail: "Budget pressure, memory pressure, and queue pressure class only.",
+  },
+  {
+    label: "Raw provider payload",
+    visibleIn: [],
+    detail: "Hidden in all frontend modes.",
+  },
+];
+
+export function isOperatorSurfaceVisible(
+  mode: UserMode,
+  surfaceLabel: string,
+): boolean {
+  return operatorSurfaces.some(
+    (surface) => surface.label === surfaceLabel && surface.visibleIn.includes(mode),
+  );
 }
 
 export function AccessibilityTelemetryShell() {
@@ -381,6 +425,51 @@ export function EditorSafetyShell() {
           Job Completed
         </button>
       </div>
+    </section>
+  );
+}
+
+export function OperatorModeShell() {
+  const [userMode, setUserMode] = useState<UserMode>("EDITOR");
+
+  return (
+    <section aria-labelledby="operator-mode-heading">
+      <h2 id="operator-mode-heading">Operator Mode Shell</h2>
+      <p>
+        Permission matrix smoke for diagnostics-safe operator visibility without exposing
+        raw provider payloads or bypassing validator controls.
+      </p>
+      <div role="group" aria-label="Mode selector">
+        <button type="button" onClick={() => setUserMode("EDITOR")}>
+          Switch to EDITOR
+        </button>
+        <button type="button" onClick={() => setUserMode("OPERATOR")}>
+          Switch to OPERATOR
+        </button>
+      </div>
+      <p>{`userMode=${userMode}; validatorGate=preserved; rawProviderPayload=hidden`}</p>
+      <dl aria-label="Permission matrix smoke">
+        {operatorSurfaces.map((surface) => {
+          const visible = surface.visibleIn.includes(userMode);
+          return (
+            <div key={surface.label}>
+              <dt>{surface.label}</dt>
+              <dd>{visible ? `Visible: ${surface.detail}` : `Hidden: ${surface.detail}`}</dd>
+            </div>
+          );
+        })}
+      </dl>
+      {userMode === "OPERATOR" ? (
+        <section aria-label="Operator diagnostics-safe summary">
+          <p>Validator report summary</p>
+          <p>Deterministic manifest summary</p>
+          <p>Telemetry-safe diagnostics</p>
+        </section>
+      ) : (
+        <section aria-label="Editor baseline summary">
+          <p>Operator-only summaries remain hidden in EDITOR mode.</p>
+        </section>
+      )}
     </section>
   );
 }

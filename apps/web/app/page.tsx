@@ -5,6 +5,7 @@ import {
   AppShell,
   EditorSafetyShell,
   LargeDocumentVirtualizationShell,
+  OperatorModeShell,
 } from "@textbridge/ui";
 
 export default function HomePage() {
@@ -17,6 +18,7 @@ export default function HomePage() {
       />
       <AccessibilityTelemetryShell />
       <EditorSafetyShell />
+      <OperatorModeShell />
       <LargeDocumentVirtualizationShell />
     </>
   );

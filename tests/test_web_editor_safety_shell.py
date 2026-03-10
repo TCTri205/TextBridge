@@ -13,6 +13,8 @@ class WebEditorSafetyShellTests(unittest.TestCase):
         self.assertIn("<AccessibilityTelemetryShell />", page_text)
         self.assertIn("EditorSafetyShell", page_text)
         self.assertIn("<EditorSafetyShell />", page_text)
+        self.assertIn("OperatorModeShell", page_text)
+        self.assertIn("<OperatorModeShell />", page_text)
         self.assertIn("LargeDocumentVirtualizationShell", page_text)
         self.assertIn("<LargeDocumentVirtualizationShell />", page_text)
 
@@ -25,6 +27,20 @@ class WebEditorSafetyShellTests(unittest.TestCase):
         self.assertIn("Simulate Snapshot Conflict", ui_text)
         self.assertIn("loadedPageRange", ui_text)
         self.assertIn("Toggle Degraded Mode", ui_text)
+
+    def test_operator_mode_shell_exposes_permission_matrix_smoke(self):
+        ui_text = (ROOT / "packages" / "ui" / "src" / "index.tsx").read_text(encoding="utf-8")
+
+        self.assertIn("Operator Mode Shell", ui_text)
+        self.assertIn("Permission matrix smoke", ui_text)
+        self.assertIn("Switch to EDITOR", ui_text)
+        self.assertIn("Switch to OPERATOR", ui_text)
+        self.assertIn("Validator report summary", ui_text)
+        self.assertIn("Deterministic manifest summary", ui_text)
+        self.assertIn("Telemetry-safe diagnostics", ui_text)
+        self.assertIn("Raw provider payload", ui_text)
+        self.assertIn("rawProviderPayload=hidden", ui_text)
+        self.assertIn("validatorGate=preserved", ui_text)
 
     def test_accessibility_shell_exposes_keyboard_and_telemetry_smoke_surfaces(self):
         ui_text = (ROOT / "packages" / "ui" / "src" / "index.tsx").read_text(encoding="utf-8")
