@@ -1,0 +1,175 @@
+{
+  "story_ref": "E7-S5",
+  "issue_id": "TextBridge-urf.8.5.3",
+  "source_issue_id": "TextBridge-urf.8.5.2",
+  "release_stage": "launch-readiness",
+  "owner": "DevOps-SRE Lead",
+  "environment": "rc",
+  "runtime_profile": "baseline-cpu-8gb",
+  "services": [
+    "api",
+    "worker-parse",
+    "worker-render"
+  ],
+  "dashboard_inventory": [
+    {
+      "dashboard_id": "api-latency-error",
+      "service": "api",
+      "signals": [
+        "latency",
+        "error",
+        "throughput"
+      ]
+    },
+    {
+      "dashboard_id": "worker-queue-memory",
+      "service": "worker-render",
+      "signals": [
+        "queue",
+        "memory",
+        "throughput"
+      ]
+    },
+    {
+      "dashboard_id": "worker-parse-throughput",
+      "service": "worker-parse",
+      "signals": [
+        "latency",
+        "throughput",
+        "error"
+      ]
+    }
+  ],
+  "low_cardinality_policy": {
+    "allowed_labels": [
+      "service",
+      "environment",
+      "runtime_profile",
+      "stage",
+      "outcome",
+      "severity",
+      "metric_family"
+    ],
+    "forbidden_labels": [
+      "job_id",
+      "document_id",
+      "snapshot_id",
+      "block_id",
+      "payload_hash",
+      "request_id"
+    ]
+  },
+  "rules": [
+    {
+      "alert": "StabilizationIncidentBurstWarning",
+      "metric_family": "error",
+      "severity": "warning",
+      "evaluation_window_minutes": 60,
+      "condition": "sev1_plus_sev2_incidents >= 3",
+      "threshold_values": {
+        "sev1_plus_sev2_incidents": 3
+      },
+      "service_scope": [
+        "api",
+        "worker-parse",
+        "worker-render"
+      ],
+      "labels": {
+        "severity": "warning",
+        "metric_family": "error"
+      }
+    },
+    {
+      "alert": "FailedJobsRateCritical",
+      "metric_family": "error",
+      "severity": "critical",
+      "evaluation_window_minutes": 15,
+      "condition": "failed_jobs_rate > 0.02",
+      "threshold_values": {
+        "failed_jobs_rate": 0.02
+      },
+      "service_scope": [
+        "api",
+        "worker-parse",
+        "worker-render"
+      ],
+      "labels": {
+        "severity": "critical",
+        "metric_family": "error"
+      }
+    },
+    {
+      "alert": "QueueDrainDelayWarning",
+      "metric_family": "queue",
+      "severity": "warning",
+      "evaluation_window_minutes": 15,
+      "condition": "queue_depth_growth > 0 and queue_drain_minutes > 15",
+      "threshold_values": {
+        "queue_depth_growth": 0,
+        "queue_drain_minutes": 15
+      },
+      "service_scope": [
+        "worker-render"
+      ],
+      "labels": {
+        "severity": "warning",
+        "metric_family": "queue"
+      }
+    },
+    {
+      "alert": "ThroughputRegressionCritical",
+      "metric_family": "throughput",
+      "severity": "critical",
+      "evaluation_window_minutes": 15,
+      "condition": "pages_per_minute < 4.0",
+      "threshold_values": {
+        "pages_per_minute": 4.0
+      },
+      "service_scope": [
+        "api",
+        "worker-parse",
+        "worker-render"
+      ],
+      "labels": {
+        "severity": "critical",
+        "metric_family": "throughput"
+      }
+    },
+    {
+      "alert": "NearOomTrendWarning",
+      "metric_family": "memory",
+      "severity": "warning",
+      "evaluation_window_minutes": 15,
+      "condition": "oom_near_miss_count >= 1",
+      "threshold_values": {
+        "oom_near_miss_count": 1
+      },
+      "service_scope": [
+        "worker-render"
+      ],
+      "labels": {
+        "severity": "warning",
+        "metric_family": "memory"
+      }
+    },
+    {
+      "alert": "LatencyRegressionWarning",
+      "metric_family": "latency",
+      "severity": "warning",
+      "evaluation_window_minutes": 15,
+      "condition": "e2e_latency_p95_ms > 15000",
+      "threshold_values": {
+        "e2e_latency_p95_ms": 15000
+      },
+      "service_scope": [
+        "api",
+        "worker-parse",
+        "worker-render"
+      ],
+      "labels": {
+        "severity": "warning",
+        "metric_family": "latency"
+      }
+    }
+  ]
+}
