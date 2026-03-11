@@ -18,6 +18,23 @@ import {
   type WebhookVerificationDecision,
 } from "@textbridge/contracts";
 
+export {
+  assertPublicParseResponseSafe,
+  buildParseAcceptedEnvelope,
+  createInMemoryAuditSink,
+  createInMemoryDispatchSink,
+  createInMemoryParseDocumentRepository,
+  createParseEndpointOrchestrator,
+  parseDocumentStatuses,
+  type ParseAcceptedEnvelope,
+  type ParseDispatchPayload,
+  type ParseDocumentRecord,
+  type ParseDocumentRepository,
+  type ParseDocumentStatus,
+  type ParseStartDecision,
+  type StartParseRequest,
+} from "./parse.ts";
+
 export interface ApiAuditEmitter {
   emit(input: CreateApiAuditLogEventInput): ApiAuditLogEvent;
   readonly events: readonly ApiAuditLogEvent[];
