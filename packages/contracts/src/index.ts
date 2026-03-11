@@ -67,6 +67,51 @@ export interface CreateApiAuditLogEventInput {
   timestamp?: string;
 }
 
+export const apiRequestLimitEndpoints = ["/v2/documents/parse", "/v2/render"] as const;
+
+export type ApiRequestLimitEndpoint = (typeof apiRequestLimitEndpoints)[number];
+
+export interface ApiRequestLimitPolicy {
+  endpoint: ApiRequestLimitEndpoint;
+  maxPayloadSizeBytes: number;
+  maxPageCount: number;
+  timeoutBudgetSeconds: number;
+}
+
+export interface ApiRequestLimitEvaluationInput {
+  request_id: string;
+  actor_id: string;
+  workspace_id: string;
+  endpoint: ApiRequestLimitEndpoint;
+  payload_size_bytes?: number | null;
+  page_count?: number | null;
+  elapsed_seconds?: number | null;
+}
+
+export interface ApiRequestLimitErrorResponse {
+  error: {
+    code:
+      | "ERROR_PAYLOAD_TOO_LARGE"
+      | "ERROR_PAGE_COUNT_LIMIT_EXCEEDED"
+      | "ERROR_REQUEST_TIMEOUT";
+    message: string;
+    details: Record<string, number | string>;
+  };
+}
+
+export interface ApiRequestLimitDecision {
+  action: "allow" | "reject";
+  endpoint: ApiRequestLimitEndpoint;
+  status_code: 202 | 408 | 413 | 422;
+  policy: ApiRequestLimitPolicy;
+  audit_event: ApiAuditLogEvent;
+  reason?: "payload_size_exceeded" | "page_count_exceeded" | "timeout_exceeded";
+  error_code?:
+    | "ERROR_PAYLOAD_TOO_LARGE"
+    | "ERROR_PAGE_COUNT_LIMIT_EXCEEDED"
+    | "ERROR_REQUEST_TIMEOUT";
+}
+
 export interface JobEnvelope {
   jobId: string;
   profile: string;
@@ -166,6 +211,13 @@ export class WebhookSecurityContractError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "WebhookSecurityContractError";
+  }
+}
+
+export class ApiRequestLimitContractError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ApiRequestLimitContractError";
   }
 }
 
@@ -375,6 +427,91 @@ function parseWebhookTimestamp(timestamp: string): number {
   return parsed;
 }
 
+const API_REQUEST_LIMIT_POLICIES: Record<ApiRequestLimitEndpoint, ApiRequestLimitPolicy> = {
+  "/v2/documents/parse": {
+    endpoint: "/v2/documents/parse",
+    maxPayloadSizeBytes: 10 * 1024 * 1024,
+    maxPageCount: 10,
+    timeoutBudgetSeconds: 15,
+  },
+  "/v2/render": {
+    endpoint: "/v2/render",
+    maxPayloadSizeBytes: 8 * 1024 * 1024,
+    maxPageCount: 20,
+    timeoutBudgetSeconds: 30,
+  },
+};
+
+function normalizeApiRequestLimitEndpoint(endpoint: string): ApiRequestLimitEndpoint {
+  const normalized = normalizeRequiredString(endpoint, "endpoint");
+  if (!apiRequestLimitEndpoints.includes(normalized as ApiRequestLimitEndpoint)) {
+    throw new ApiRequestLimitContractError(
+      `endpoint must be one of ${apiRequestLimitEndpoints.join(", ")}`,
+    );
+  }
+  return normalized as ApiRequestLimitEndpoint;
+}
+
+function normalizeApiRequestLimitInt(
+  value: number | null | undefined,
+  fieldName: string,
+): number | undefined {
+  if (value == null) {
+    return undefined;
+  }
+  if (!Number.isInteger(value) || value < 0) {
+    throw new ApiRequestLimitContractError(`${fieldName} must be a non-negative integer`);
+  }
+  return value;
+}
+
+function buildApiRequestLimitRejectDecision(input: {
+  request_id: string;
+  actor_id: string;
+  workspace_id: string;
+  endpoint: ApiRequestLimitEndpoint;
+  policy: ApiRequestLimitPolicy;
+  status_code: 408 | 413 | 422;
+  reason: "payload_size_exceeded" | "page_count_exceeded" | "timeout_exceeded";
+  error_code:
+    | "ERROR_PAYLOAD_TOO_LARGE"
+    | "ERROR_PAGE_COUNT_LIMIT_EXCEEDED"
+    | "ERROR_REQUEST_TIMEOUT";
+  limit_name: "payload_size_bytes" | "page_count" | "timeout_seconds";
+  observed_value: number;
+  limit_value: number;
+}): ApiRequestLimitDecision {
+  return {
+    action: "reject",
+    endpoint: input.endpoint,
+    status_code: input.status_code,
+    reason: input.reason,
+    error_code: input.error_code,
+    policy: input.policy,
+    audit_event: createApiAuditLogEvent({
+      request_id: input.request_id,
+      actor_id: input.actor_id,
+      workspace_id: input.workspace_id,
+      endpoint: input.endpoint,
+      result_code: input.status_code,
+      decision: "reject",
+      reason: input.reason,
+      error_code: input.error_code,
+      limit_name: input.limit_name,
+      observed_value: input.observed_value,
+      limit_value: input.limit_value,
+    }),
+  };
+}
+
+export function getApiRequestLimitPolicy(endpoint: ApiRequestLimitEndpoint): ApiRequestLimitPolicy {
+  return API_REQUEST_LIMIT_POLICIES[endpoint];
+}
+
+export function listApiRequestLimitPolicies(): ApiRequestLimitPolicy[] {
+  return apiRequestLimitEndpoints.map((endpoint) => getApiRequestLimitPolicy(endpoint));
+}
+
 export function createApiAuditLogEvent(
   input: CreateApiAuditLogEventInput,
 ): ApiAuditLogEvent {
@@ -455,6 +592,134 @@ export function createApiAuditLogEvent(
   }
 
   return event;
+}
+
+export function evaluateApiRequestLimits(
+  input: ApiRequestLimitEvaluationInput,
+): ApiRequestLimitDecision {
+  const endpoint = normalizeApiRequestLimitEndpoint(input.endpoint);
+  const requestId = normalizeRequiredString(input.request_id, "request_id");
+  const actorId = normalizeRequiredString(input.actor_id, "actor_id");
+  const workspaceId = normalizeRequiredString(input.workspace_id, "workspace_id");
+  const payloadSizeBytes = normalizeApiRequestLimitInt(
+    input.payload_size_bytes,
+    "payload_size_bytes",
+  );
+  const pageCount = normalizeApiRequestLimitInt(input.page_count, "page_count");
+  const elapsedSeconds = normalizeApiRequestLimitInt(input.elapsed_seconds, "elapsed_seconds");
+  const policy = getApiRequestLimitPolicy(endpoint);
+
+  if (payloadSizeBytes !== undefined && payloadSizeBytes > policy.maxPayloadSizeBytes) {
+    return buildApiRequestLimitRejectDecision({
+      request_id: requestId,
+      actor_id: actorId,
+      workspace_id: workspaceId,
+      endpoint,
+      policy,
+      status_code: 413,
+      reason: "payload_size_exceeded",
+      error_code: "ERROR_PAYLOAD_TOO_LARGE",
+      limit_name: "payload_size_bytes",
+      observed_value: payloadSizeBytes,
+      limit_value: policy.maxPayloadSizeBytes,
+    });
+  }
+
+  if (pageCount !== undefined && pageCount > policy.maxPageCount) {
+    return buildApiRequestLimitRejectDecision({
+      request_id: requestId,
+      actor_id: actorId,
+      workspace_id: workspaceId,
+      endpoint,
+      policy,
+      status_code: 422,
+      reason: "page_count_exceeded",
+      error_code: "ERROR_PAGE_COUNT_LIMIT_EXCEEDED",
+      limit_name: "page_count",
+      observed_value: pageCount,
+      limit_value: policy.maxPageCount,
+    });
+  }
+
+  if (elapsedSeconds !== undefined && elapsedSeconds > policy.timeoutBudgetSeconds) {
+    return buildApiRequestLimitRejectDecision({
+      request_id: requestId,
+      actor_id: actorId,
+      workspace_id: workspaceId,
+      endpoint,
+      policy,
+      status_code: 408,
+      reason: "timeout_exceeded",
+      error_code: "ERROR_REQUEST_TIMEOUT",
+      limit_name: "timeout_seconds",
+      observed_value: elapsedSeconds,
+      limit_value: policy.timeoutBudgetSeconds,
+    });
+  }
+
+  return {
+    action: "allow",
+    endpoint,
+    status_code: 202,
+    policy,
+    audit_event: createApiAuditLogEvent({
+      request_id: requestId,
+      actor_id: actorId,
+      workspace_id: workspaceId,
+      endpoint,
+      result_code: 202,
+      decision: "allow",
+      reason: "within_limits",
+    }),
+  };
+}
+
+export function buildApiRequestLimitErrorResponse(
+  decision: ApiRequestLimitDecision,
+): ApiRequestLimitErrorResponse {
+  if (decision.action !== "reject" || !decision.reason || !decision.error_code) {
+    throw new ApiRequestLimitContractError("decision must be a reject result");
+  }
+
+  if (decision.reason === "payload_size_exceeded") {
+    return {
+      error: {
+        code: "ERROR_PAYLOAD_TOO_LARGE",
+        message: "Payload exceeds the configured size limit",
+        details: {
+          requestId: decision.audit_event.request_id,
+          payloadSizeBytes: decision.audit_event.observed_value ?? 0,
+          maxPayloadSizeBytes: decision.audit_event.limit_value ?? 0,
+        },
+      },
+    };
+  }
+
+  if (decision.reason === "page_count_exceeded") {
+    return {
+      error: {
+        code: "ERROR_PAGE_COUNT_LIMIT_EXCEEDED",
+        message: "Document page count exceeds the configured page limit",
+        details: {
+          requestId: decision.audit_event.request_id,
+          pageCount: decision.audit_event.observed_value ?? 0,
+          maxPageCount: decision.audit_event.limit_value ?? 0,
+        },
+      },
+    };
+  }
+
+  return {
+    error: {
+      code: "ERROR_REQUEST_TIMEOUT",
+      message: "Request exceeded the configured timeout budget",
+      details: {
+        requestId: decision.audit_event.request_id,
+        elapsedSeconds: decision.audit_event.observed_value ?? 0,
+        timeoutBudgetSeconds: decision.audit_event.limit_value ?? 0,
+      },
+    },
+  };
 }
 
 export function evaluateWebhookRequest(options: {

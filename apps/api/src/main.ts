@@ -1,10 +1,16 @@
 import { canonicalObservabilityPack, defaultRuntimeProfile } from "@textbridge/config";
 import {
   createApiAuditLogEvent,
+  evaluateApiRequestLimits,
+  getApiRequestLimitPolicy,
+  listApiRequestLimitPolicies,
   createHealthSnapshot,
   createServiceObservabilitySnapshot,
   evaluateWebhookRequest,
   type ApiAuditLogEvent,
+  type ApiRequestLimitDecision,
+  type ApiRequestLimitEndpoint,
+  type ApiRequestLimitPolicy,
   type CreateApiAuditLogEventInput,
   type WebhookVerificationDecision,
 } from "@textbridge/contracts";
@@ -22,6 +28,20 @@ export interface WebhookSecurityVerifier {
     nonce: string | null | undefined;
   }): WebhookVerificationDecision;
   readonly seenNonces: ReadonlySet<string>;
+}
+
+export interface ApiRequestLimitVerifier {
+  evaluate(input: {
+    request_id: string;
+    actor_id: string;
+    workspace_id: string;
+    endpoint: ApiRequestLimitEndpoint;
+    payload_size_bytes?: number | null;
+    page_count?: number | null;
+    elapsed_seconds?: number | null;
+  }): ApiRequestLimitDecision;
+  policyFor(endpoint: ApiRequestLimitEndpoint): ApiRequestLimitPolicy;
+  readonly policies: readonly ApiRequestLimitPolicy[];
 }
 
 export function createApiAuditEmitter(): ApiAuditEmitter {
@@ -55,6 +75,20 @@ export function createWebhookSecurityVerifier(): WebhookSecurityVerifier {
   };
 }
 
+export function createApiRequestLimitVerifier(): ApiRequestLimitVerifier {
+  return {
+    evaluate(input) {
+      return evaluateApiRequestLimits(input);
+    },
+    policyFor(endpoint) {
+      return getApiRequestLimitPolicy(endpoint);
+    },
+    get policies() {
+      return listApiRequestLimitPolicies();
+    },
+  };
+}
+
 export function bootstrapApi() {
   return {
     health: createHealthSnapshot("api", defaultRuntimeProfile.name),
@@ -65,6 +99,7 @@ export function bootstrapApi() {
       signals: canonicalObservabilityPack.signals.filter((signal) => signal.services.includes("api")),
     }),
     audit: createApiAuditEmitter(),
+    requestLimits: createApiRequestLimitVerifier(),
     webhookSecurity: createWebhookSecurityVerifier(),
   };
 }
