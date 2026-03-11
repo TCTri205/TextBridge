@@ -189,6 +189,32 @@ class TextBridgeSelectorFaultTests(unittest.TestCase):
         self.assertEqual(excluded_paths, 0)
         self.assertEqual(excluded_missing, 1)
 
+    def test_runtime_replacement_is_treated_as_leaf_task(self):
+        issue = {
+            "id": "TextBridge-le1",
+            "title": "E2-S2 runtime replacement: single-active render job orchestration under runtime-owned paths",
+            "issue_type": "task",
+            "status": "open",
+            "labels": ["correction:runtime-alignment", "runtime-replacement", "story:E2-S2"],
+            "priority": 2,
+        }
+
+        self.assertTrue(self.module._is_leaf_subtask(issue))
+
+    def test_runtime_replacement_is_dispatchable_before_owned_paths_exist(self):
+        issue = {
+            "title": "E2-S2 runtime replacement: single-active render job orchestration under runtime-owned paths",
+            "close_gate": "runtime_paths_required",
+            "alignment_metadata_source": "fallback_inferred",
+            "alignment_metadata_complete": False,
+            "runtime_owned_paths_present": False,
+        }
+
+        ok, reason = self.module._is_runtime_alignment_dispatchable(issue)
+
+        self.assertTrue(ok)
+        self.assertEqual(reason, "")
+
 
 if __name__ == "__main__":
     unittest.main()

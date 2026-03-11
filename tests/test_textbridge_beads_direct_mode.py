@@ -1,6 +1,8 @@
 import importlib.util
+import json
 import pathlib
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -92,6 +94,29 @@ class TextBridgeBeadsDirectModeTests(unittest.TestCase):
                     calls[0],
                     ["ready", "--type", "task", "--sort", "priority", "--limit", "7", "--json"],
                 )
+
+    def test_load_head_candidates_accepts_runtime_replacement_ids_for_both_skill_copies(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            head_path = pathlib.Path(tmp) / "COMPACT_HEAD.json"
+            head_path.write_text(
+                json.dumps(
+                    {
+                        "next_candidates": [
+                            "TextBridge-le1",
+                            "TextBridge-urf.9.3.2",
+                            "not-an-issue",
+                        ]
+                    },
+                    ensure_ascii=True,
+                ),
+                encoding="utf-8",
+            )
+
+            for name, module in self.modules.items():
+                with self.subTest(skill_copy=name):
+                    loaded = module._load_head_candidates(head_path)
+
+                self.assertEqual(loaded, {"TextBridge-le1", "TextBridge-urf.9.3.2"})
 
 
 if __name__ == "__main__":
