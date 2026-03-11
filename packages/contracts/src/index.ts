@@ -22,6 +22,18 @@ export interface ServiceObservabilitySnapshot {
   signals: ObservabilitySignalSnapshot[];
 }
 
+export const COMPATIBILITY_HEADER_NAME = "X-TextBridge-Compatibility";
+export const COMPATIBILITY_POLICY_BACKWARD_SAFE = "backward-safe";
+export const DEPRECATION_HEADER_NAME = "Deprecation";
+export const SUNSET_HEADER_NAME = "Sunset";
+export const LINK_HEADER_NAME = "Link";
+
+export interface DeprecationPlan {
+  deprecation_at: Date;
+  sunset_at: Date;
+  documentation_url: string;
+}
+
 export const WEBHOOK_REPLAY_WINDOW_SECONDS = 5 * 60;
 export const WEBHOOK_SKEW_TOLERANCE_SECONDS = 90;
 
@@ -221,6 +233,13 @@ export class ApiRequestLimitContractError extends Error {
   }
 }
 
+export class CompatibilityHeaderContractError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "CompatibilityHeaderContractError";
+  }
+}
+
 export class Stage2LayoutContractError extends Error {
   constructor(message: string) {
     super(message);
@@ -234,6 +253,125 @@ export function createHealthSnapshot(service: RuntimeService, profile: string): 
     profile,
     status: "ok",
   };
+}
+
+function normalizeCompatibilityRequiredString(value: string, fieldName: string): string {
+  if (typeof value !== "string") {
+    throw new CompatibilityHeaderContractError(`${fieldName} must be a string`);
+  }
+
+  const normalized = value.trim();
+  if (!normalized) {
+    throw new CompatibilityHeaderContractError(`${fieldName} must be non-empty`);
+  }
+
+  return normalized;
+}
+
+function normalizeCompatibilityEndpoint(endpoint: string): string {
+  const normalized = normalizeCompatibilityRequiredString(endpoint, "endpoint");
+  if (!normalized.startsWith("/v2/")) {
+    throw new CompatibilityHeaderContractError(
+      "compatibility header policy applies only to public `/v2/` endpoints",
+    );
+  }
+  return normalized;
+}
+
+function normalizeCompatibilityStatusCode(statusCode: number): number {
+  if (!Number.isInteger(statusCode)) {
+    throw new CompatibilityHeaderContractError("status_code must be an integer");
+  }
+  if (statusCode < 100 || statusCode > 599) {
+    throw new CompatibilityHeaderContractError("status_code must be between 100 and 599");
+  }
+  return statusCode;
+}
+
+function normalizeCompatibilityDate(value: Date, fieldName: string): Date {
+  if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
+    throw new CompatibilityHeaderContractError(`${fieldName} must be a valid Date`);
+  }
+  return new Date(value.getTime());
+}
+
+function normalizeDocumentationUrl(documentationUrl: string): string {
+  const normalized = normalizeCompatibilityRequiredString(
+    documentationUrl,
+    "documentation_url",
+  );
+  if (
+    !normalized.startsWith("https://") &&
+    !normalized.startsWith("http://") &&
+    !normalized.startsWith("/")
+  ) {
+    throw new CompatibilityHeaderContractError(
+      "documentation_url must be an absolute http(s) URL or a root-relative path",
+    );
+  }
+  return normalized;
+}
+
+export function formatDeprecationHeader(deprecationAt: Date): string {
+  const normalized = normalizeCompatibilityDate(deprecationAt, "deprecation_at");
+  return `@${Math.floor(normalized.getTime() / 1000)}`;
+}
+
+export function formatSunsetHeader(sunsetAt: Date): string {
+  return normalizeCompatibilityDate(sunsetAt, "sunset_at").toUTCString();
+}
+
+export function buildDeprecationLink(documentationUrl: string): string {
+  return `<${normalizeDocumentationUrl(documentationUrl)}>; rel="deprecation"; type="text/markdown"`;
+}
+
+export function validateDeprecationPlan(plan: DeprecationPlan): DeprecationPlan {
+  if (typeof plan !== "object" || plan == null) {
+    throw new CompatibilityHeaderContractError("plan must be a DeprecationPlan");
+  }
+
+  const deprecationAt = normalizeCompatibilityDate(plan.deprecation_at, "deprecation_at");
+  const sunsetAt = normalizeCompatibilityDate(plan.sunset_at, "sunset_at");
+  const documentationUrl = normalizeDocumentationUrl(plan.documentation_url);
+  if (sunsetAt.getTime() <= deprecationAt.getTime()) {
+    throw new CompatibilityHeaderContractError(
+      "sunset_at must be later than deprecation_at to preserve a warning window",
+    );
+  }
+
+  return {
+    deprecation_at: deprecationAt,
+    sunset_at: sunsetAt,
+    documentation_url: documentationUrl,
+  };
+}
+
+export function buildV2CompatibilityHeaders(options: {
+  endpoint: string;
+  status_code: number;
+  compatibility_policy?: string;
+  deprecation_plan?: DeprecationPlan | null;
+ }): Record<string, string> {
+  normalizeCompatibilityEndpoint(options.endpoint);
+  normalizeCompatibilityStatusCode(options.status_code);
+  const compatibilityPolicy = normalizeCompatibilityRequiredString(
+    options.compatibility_policy ?? COMPATIBILITY_POLICY_BACKWARD_SAFE,
+    "compatibility_policy",
+  );
+
+  const headers: Record<string, string> = {
+    [COMPATIBILITY_HEADER_NAME]: compatibilityPolicy,
+  };
+
+  if (options.deprecation_plan == null) {
+    return headers;
+  }
+
+  const plan = validateDeprecationPlan(options.deprecation_plan);
+  headers[DEPRECATION_HEADER_NAME] = formatDeprecationHeader(plan.deprecation_at);
+  headers[SUNSET_HEADER_NAME] = formatSunsetHeader(plan.sunset_at);
+  headers[LINK_HEADER_NAME] = buildDeprecationLink(plan.documentation_url);
+  return headers;
 }
 
 function normalizeStage2RequiredString(value: string, fieldName: string): string {
@@ -930,3 +1068,4 @@ export function parseSnapshotStatus(status: string): SnapshotStatus {
   assertValidSnapshotStatus(status);
   return status;
 }
+

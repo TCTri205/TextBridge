@@ -1,17 +1,20 @@
 import { canonicalObservabilityPack, defaultRuntimeProfile } from "@textbridge/config";
 import {
+  buildV2CompatibilityHeaders,
   createApiAuditLogEvent,
-  evaluateApiRequestLimits,
-  getApiRequestLimitPolicy,
-  listApiRequestLimitPolicies,
   createHealthSnapshot,
   createServiceObservabilitySnapshot,
+  evaluateApiRequestLimits,
   evaluateWebhookRequest,
+  getApiRequestLimitPolicy,
+  listApiRequestLimitPolicies,
+  validateDeprecationPlan,
   type ApiAuditLogEvent,
   type ApiRequestLimitDecision,
   type ApiRequestLimitEndpoint,
   type ApiRequestLimitPolicy,
   type CreateApiAuditLogEventInput,
+  type DeprecationPlan,
   type WebhookVerificationDecision,
 } from "@textbridge/contracts";
 
@@ -42,6 +45,16 @@ export interface ApiRequestLimitVerifier {
   }): ApiRequestLimitDecision;
   policyFor(endpoint: ApiRequestLimitEndpoint): ApiRequestLimitPolicy;
   readonly policies: readonly ApiRequestLimitPolicy[];
+}
+
+export interface CompatibilityHeaderGateway {
+  setDeprecationPlan(endpoint: string, plan: DeprecationPlan): DeprecationPlan;
+  buildHeaders(input: {
+    endpoint: string;
+    status_code: number;
+    compatibility_policy?: string;
+  }): Record<string, string>;
+  readonly deprecationPlans: ReadonlyMap<string, DeprecationPlan>;
 }
 
 export function createApiAuditEmitter(): ApiAuditEmitter {
@@ -89,6 +102,29 @@ export function createApiRequestLimitVerifier(): ApiRequestLimitVerifier {
   };
 }
 
+export function createCompatibilityHeaderGateway(): CompatibilityHeaderGateway {
+  const deprecationPlans = new Map<string, DeprecationPlan>();
+
+  return {
+    setDeprecationPlan(endpoint, plan) {
+      const normalizedPlan = validateDeprecationPlan(plan);
+      deprecationPlans.set(endpoint.trim(), normalizedPlan);
+      return normalizedPlan;
+    },
+    buildHeaders(input) {
+      return buildV2CompatibilityHeaders({
+        endpoint: input.endpoint,
+        status_code: input.status_code,
+        compatibility_policy: input.compatibility_policy,
+        deprecation_plan: deprecationPlans.get(input.endpoint.trim()) ?? null,
+      });
+    },
+    get deprecationPlans() {
+      return deprecationPlans;
+    },
+  };
+}
+
 export function bootstrapApi() {
   return {
     health: createHealthSnapshot("api", defaultRuntimeProfile.name),
@@ -100,6 +136,7 @@ export function bootstrapApi() {
     }),
     audit: createApiAuditEmitter(),
     requestLimits: createApiRequestLimitVerifier(),
+    compatibilityHeaders: createCompatibilityHeaderGateway(),
     webhookSecurity: createWebhookSecurityVerifier(),
   };
 }
