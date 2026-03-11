@@ -1,5 +1,31 @@
 import { canonicalObservabilityPack, defaultRuntimeProfile } from "@textbridge/config";
-import { createHealthSnapshot, createServiceObservabilitySnapshot } from "@textbridge/contracts";
+import {
+  createApiAuditLogEvent,
+  createHealthSnapshot,
+  createServiceObservabilitySnapshot,
+  type ApiAuditLogEvent,
+  type CreateApiAuditLogEventInput,
+} from "@textbridge/contracts";
+
+export interface ApiAuditEmitter {
+  emit(input: CreateApiAuditLogEventInput): ApiAuditLogEvent;
+  readonly events: readonly ApiAuditLogEvent[];
+}
+
+export function createApiAuditEmitter(): ApiAuditEmitter {
+  const events: ApiAuditLogEvent[] = [];
+
+  return {
+    emit(input) {
+      const event = createApiAuditLogEvent(input);
+      events.push(event);
+      return event;
+    },
+    get events() {
+      return events;
+    },
+  };
+}
 
 export function bootstrapApi() {
   return {
@@ -10,5 +36,6 @@ export function bootstrapApi() {
       environment: "local-dev",
       signals: canonicalObservabilityPack.signals.filter((signal) => signal.services.includes("api")),
     }),
+    audit: createApiAuditEmitter(),
   };
 }

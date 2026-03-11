@@ -22,6 +22,42 @@ export interface ServiceObservabilitySnapshot {
   signals: ObservabilitySignalSnapshot[];
 }
 
+export const apiAuditDecisions = ["allow", "reject"] as const;
+
+export type ApiAuditDecision = (typeof apiAuditDecisions)[number];
+
+export interface ApiAuditLogEvent {
+  request_id: string;
+  actor_id: string;
+  workspace_id: string;
+  endpoint: string;
+  result_code: number;
+  decision?: ApiAuditDecision;
+  reason?: string;
+  error_code?: string | null;
+  retry_after_seconds?: number | null;
+  limit_name?: string;
+  observed_value?: number;
+  limit_value?: number;
+  timestamp?: string;
+}
+
+export interface CreateApiAuditLogEventInput {
+  request_id: string;
+  actor_id: string;
+  workspace_id: string;
+  endpoint: string;
+  result_code: number;
+  decision?: ApiAuditDecision;
+  reason?: string;
+  error_code?: string | null;
+  retry_after_seconds?: number | null;
+  limit_name?: string;
+  observed_value?: number;
+  limit_value?: number;
+  timestamp?: string;
+}
+
 export interface JobEnvelope {
   jobId: string;
   profile: string;
@@ -77,6 +113,13 @@ export class SnapshotLifecycleError extends Error {
   }
 }
 
+export class ApiAuditLogEventError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ApiAuditLogEventError";
+  }
+}
+
 export function createHealthSnapshot(service: RuntimeService, profile: string): HealthSnapshot {
   return {
     service,
@@ -111,6 +154,125 @@ export function createServiceObservabilitySnapshot(options: {
       ),
     })),
   };
+}
+
+function normalizeRequiredString(value: string, fieldName: string): string {
+  const normalized = value.trim();
+  if (!normalized) {
+    throw new ApiAuditLogEventError(`${fieldName} must be non-empty`);
+  }
+  return normalized;
+}
+
+function normalizeOptionalString(
+  value: string | null | undefined,
+  fieldName: string,
+): string | undefined {
+  if (value == null) {
+    return undefined;
+  }
+
+  const normalized = value.trim();
+  if (!normalized) {
+    throw new ApiAuditLogEventError(`${fieldName} must be non-empty when provided`);
+  }
+  return normalized;
+}
+
+function validateOptionalNonNegativeInteger(
+  value: number | null | undefined,
+  fieldName: string,
+): number | null | undefined {
+  if (value == null) {
+    return value;
+  }
+
+  if (!Number.isInteger(value) || value < 0) {
+    throw new ApiAuditLogEventError(`${fieldName} must be a non-negative integer`);
+  }
+  return value;
+}
+
+export function createApiAuditLogEvent(
+  input: CreateApiAuditLogEventInput,
+): ApiAuditLogEvent {
+  const endpoint = normalizeRequiredString(input.endpoint, "endpoint");
+  if (!endpoint.startsWith("/v2")) {
+    throw new ApiAuditLogEventError("endpoint must stay within the /v2 API boundary");
+  }
+
+  if (!Number.isInteger(input.result_code) || input.result_code < 100 || input.result_code > 599) {
+    throw new ApiAuditLogEventError("result_code must be an integer between 100 and 599");
+  }
+
+  if (input.decision !== undefined && !apiAuditDecisions.includes(input.decision)) {
+    throw new ApiAuditLogEventError("decision must be either 'allow' or 'reject'");
+  }
+
+  const errorCode = normalizeOptionalString(input.error_code ?? undefined, "error_code");
+  if (errorCode !== undefined && !/^ERROR_[A-Z0-9_]+$/.test(errorCode)) {
+    throw new ApiAuditLogEventError("error_code must match ^ERROR_[A-Z0-9_]+$");
+  }
+
+  const timestamp = normalizeOptionalString(input.timestamp, "timestamp");
+  if (timestamp !== undefined && Number.isNaN(Date.parse(timestamp))) {
+    throw new ApiAuditLogEventError("timestamp must be a valid date-time string");
+  }
+
+  const event: ApiAuditLogEvent = {
+    request_id: normalizeRequiredString(input.request_id, "request_id"),
+    actor_id: normalizeRequiredString(input.actor_id, "actor_id"),
+    workspace_id: normalizeRequiredString(input.workspace_id, "workspace_id"),
+    endpoint,
+    result_code: input.result_code,
+  };
+
+  if (input.decision !== undefined) {
+    event.decision = input.decision;
+  }
+
+  const reason = normalizeOptionalString(input.reason, "reason");
+  if (reason !== undefined) {
+    event.reason = reason;
+  }
+
+  if (input.error_code === null) {
+    event.error_code = null;
+  } else if (errorCode !== undefined) {
+    event.error_code = errorCode;
+  }
+
+  const retryAfterSeconds = validateOptionalNonNegativeInteger(
+    input.retry_after_seconds,
+    "retry_after_seconds",
+  );
+  if (retryAfterSeconds !== undefined) {
+    event.retry_after_seconds = retryAfterSeconds;
+  }
+
+  const limitName = normalizeOptionalString(input.limit_name, "limit_name");
+  if (limitName !== undefined) {
+    event.limit_name = limitName;
+  }
+
+  const observedValue = validateOptionalNonNegativeInteger(
+    input.observed_value,
+    "observed_value",
+  );
+  if (observedValue !== undefined) {
+    event.observed_value = observedValue;
+  }
+
+  const limitValue = validateOptionalNonNegativeInteger(input.limit_value, "limit_value");
+  if (limitValue !== undefined) {
+    event.limit_value = limitValue;
+  }
+
+  if (timestamp !== undefined) {
+    event.timestamp = timestamp;
+  }
+
+  return event;
 }
 
 function assertValidSnapshotStatus(status: string): asserts status is SnapshotStatus {
