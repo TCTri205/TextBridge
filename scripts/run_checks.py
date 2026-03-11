@@ -34,6 +34,7 @@ def build_checkers(args: argparse.Namespace, scripts_dir: Path) -> list[tuple[Pa
         (
             scripts_dir / "audit_runtime_task_alignment.py",
             [
+                "--strict",
                 "--output-json",
                 "artifacts/ci/runtime_task_alignment_report.json",
                 "--output-md",
