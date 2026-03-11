@@ -35,6 +35,19 @@ export {
   type StartParseRequest,
 } from "./parse.ts";
 
+export {
+  assertPublicJobStatusResponseSafe,
+  buildJobStatusEnvelope,
+  buildJobStatusResponse,
+  createInMemoryJobStatusRepository,
+  createJobStatusGateway,
+  evaluateJobLookup,
+  requireRenderJobStatus,
+  type JobLookupDecision,
+  type JobStatusRecord,
+  type JobStatusRepository,
+} from "./jobs.ts";
+
 export interface ApiAuditEmitter {
   emit(input: CreateApiAuditLogEventInput): ApiAuditLogEvent;
   readonly events: readonly ApiAuditLogEvent[];

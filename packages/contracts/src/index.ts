@@ -131,6 +131,11 @@ export interface JobEnvelope {
   stage: "parse" | "render";
 }
 
+export const renderJobStatuses = ["PENDING", "RUNNING", "COMPLETED", "FAILED"] as const;
+export type RenderJobStatus = (typeof renderJobStatuses)[number];
+export const activeRenderJobStatuses = ["PENDING", "RUNNING"] as const;
+export type ActiveRenderJobStatus = (typeof activeRenderJobStatuses)[number];
+
 export const stage2LayoutDomains = ["UI", "MANGA"] as const;
 export type Stage2LayoutDomain = (typeof stage2LayoutDomains)[number];
 export const STAGE2_LAYOUT_POLICY_VERSION = "layout-stage2-v1";
