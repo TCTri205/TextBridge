@@ -36,11 +36,51 @@ export interface DeprecationPlan {
 
 export const WEBHOOK_REPLAY_WINDOW_SECONDS = 5 * 60;
 export const WEBHOOK_SKEW_TOLERANCE_SECONDS = 90;
+export const WEBHOOK_RETRYABLE_STATUS_CODES = [408, 429] as const;
+export const WEBHOOK_RETRY_BASE_MS = 500;
+export const WEBHOOK_RETRY_JITTER_RATIO = 0.2;
+export const WEBHOOK_DEFAULT_MAX_ATTEMPTS = 3;
 
 export interface WebhookVerificationDecision {
   action: "accept" | "reject";
   error_code?: string;
   reason?: string;
+}
+
+export const webhookCallbackEventTypes = ["RENDER.COMPLETED", "RENDER.FAILED"] as const;
+export type WebhookCallbackEventType = (typeof webhookCallbackEventTypes)[number];
+
+export const webhookDeliveryStatuses = ["PENDING", "DELIVERING", "DELIVERED", "DEAD_LETTER"] as const;
+export type WebhookDeliveryStatus = (typeof webhookDeliveryStatuses)[number];
+
+export const terminalRenderStatuses = ["COMPLETED", "FAILED"] as const;
+export type TerminalRenderStatus = (typeof terminalRenderStatuses)[number];
+
+export interface WebhookDeliveryRecord {
+  delivery_id: string;
+  event_type: WebhookCallbackEventType;
+  job_id: string;
+  render_status: TerminalRenderStatus;
+  status: WebhookDeliveryStatus;
+  attempt_count: number;
+  max_attempts: number;
+  next_retry_at?: string | null;
+  dead_lettered_at?: string | null;
+}
+
+export interface WebhookDeliveryAttemptDecision {
+  attempt_no: number;
+  response_status?: number | null;
+  decision: "RETRY" | "DELIVERED" | "DEAD_LETTER";
+  error_code?: string | null;
+  backoff_ms?: number | null;
+  backoff_window_ms?: {
+    min: number;
+    nominal: number;
+    max: number;
+  } | null;
+  next_retry_at?: string | null;
+  delivery: WebhookDeliveryRecord;
 }
 
 export const apiAuditDecisions = ["allow", "reject"] as const;
@@ -228,6 +268,13 @@ export class WebhookSecurityContractError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "WebhookSecurityContractError";
+  }
+}
+
+export class WebhookDeliveryContractError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "WebhookDeliveryContractError";
   }
 }
 
@@ -568,6 +615,127 @@ function parseWebhookTimestamp(timestamp: string): number {
     throw new WebhookSecurityContractError("timestamp must be valid ISO-8601");
   }
   return parsed;
+}
+
+function normalizeWebhookPositiveInt(value: number, fieldName: string): number {
+  if (!Number.isInteger(value)) {
+    throw new WebhookDeliveryContractError(`${fieldName} must be an integer`);
+  }
+  if (value <= 0) {
+    throw new WebhookDeliveryContractError(`${fieldName} must be > 0`);
+  }
+  return value;
+}
+
+function normalizeWebhookEventType(eventType: string): WebhookCallbackEventType {
+  const normalized = normalizeWebhookRequiredString(eventType, "event_type").toUpperCase();
+  if (!webhookCallbackEventTypes.includes(normalized as WebhookCallbackEventType)) {
+    throw new WebhookDeliveryContractError(
+      `event_type must be one of ${webhookCallbackEventTypes.join(", ")}`,
+    );
+  }
+  return normalized as WebhookCallbackEventType;
+}
+
+function normalizeTerminalRenderStatus(renderStatus: string): TerminalRenderStatus {
+  const normalized = normalizeWebhookRequiredString(renderStatus, "render_status").toUpperCase();
+  if (!terminalRenderStatuses.includes(normalized as TerminalRenderStatus)) {
+    throw new WebhookDeliveryContractError("render_status must be terminal: COMPLETED or FAILED");
+  }
+  return normalized as TerminalRenderStatus;
+}
+
+function normalizeWebhookDeliveryStatus(status: string): WebhookDeliveryStatus {
+  const normalized = normalizeWebhookRequiredString(status, "status").toUpperCase();
+  if (!webhookDeliveryStatuses.includes(normalized as WebhookDeliveryStatus)) {
+    throw new WebhookDeliveryContractError(
+      `status must be one of ${webhookDeliveryStatuses.join(", ")}`,
+    );
+  }
+  return normalized as WebhookDeliveryStatus;
+}
+
+function normalizeIsoTimestamp(
+  value: string | null | undefined,
+  fieldName: string,
+): string | undefined {
+  if (value == null) {
+    return undefined;
+  }
+  const normalized = normalizeWebhookRequiredString(value, fieldName);
+  if (Number.isNaN(Date.parse(normalized))) {
+    throw new WebhookDeliveryContractError(`${fieldName} must be a valid ISO-8601 timestamp`);
+  }
+  return normalized;
+}
+
+function normalizeWebhookResponseStatus(value: number | null | undefined): number | undefined {
+  if (value == null) {
+    return undefined;
+  }
+  if (!Number.isInteger(value)) {
+    throw new WebhookDeliveryContractError("response_status must be an integer");
+  }
+  if (value < 100 || value > 599) {
+    throw new WebhookDeliveryContractError("response_status must be a valid HTTP status code");
+  }
+  return value;
+}
+
+function assertWebhookEventMatchesRenderStatus(
+  eventType: WebhookCallbackEventType,
+  renderStatus: TerminalRenderStatus,
+): void {
+  const expectedStatus = eventType === "RENDER.COMPLETED" ? "COMPLETED" : "FAILED";
+  if (renderStatus !== expectedStatus) {
+    throw new WebhookDeliveryContractError(
+      `${eventType} requires render_status=${expectedStatus}, got ${renderStatus}`,
+    );
+  }
+}
+
+function classifyWebhookDeliveryAttempt(input: {
+  response_status?: number | null;
+  transport_error?: string | null;
+}): {
+  outcome: "success" | "retryable" | "terminal";
+  error_code?: string;
+} {
+  if (input.transport_error != null) {
+    normalizeWebhookRequiredString(input.transport_error, "transport_error");
+    return {
+      outcome: "retryable",
+      error_code: "WEBHOOK_TRANSPORT_ERROR",
+    };
+  }
+
+  const responseStatus = normalizeWebhookResponseStatus(input.response_status);
+  if (responseStatus == null) {
+    throw new WebhookDeliveryContractError(
+      "response_status is required when transport_error is not provided",
+    );
+  }
+
+  if (responseStatus >= 200 && responseStatus <= 299) {
+    return { outcome: "success" };
+  }
+
+  if (
+    WEBHOOK_RETRYABLE_STATUS_CODES.includes(
+      responseStatus as (typeof WEBHOOK_RETRYABLE_STATUS_CODES)[number],
+    ) ||
+    responseStatus >= 500
+  ) {
+    if (responseStatus === 408) {
+      return { outcome: "retryable", error_code: "WEBHOOK_TIMEOUT" };
+    }
+    if (responseStatus === 429) {
+      return { outcome: "retryable", error_code: "WEBHOOK_RATE_LIMITED" };
+    }
+    return { outcome: "retryable", error_code: "WEBHOOK_UPSTREAM_5XX" };
+  }
+
+  return { outcome: "terminal", error_code: "WEBHOOK_NON_RETRYABLE_RESPONSE" };
 }
 
 const API_REQUEST_LIMIT_POLICIES: Record<ApiRequestLimitEndpoint, ApiRequestLimitPolicy> = {
@@ -933,6 +1101,145 @@ export function evaluateWebhookRequest(options: {
 
   options.seenNonces.add(normalizedNonce);
   return { action: "accept" };
+}
+
+export function buildWebhookDelivery(input: {
+  delivery_id: string;
+  event_type: string;
+  job_id: string;
+  render_status: string;
+  max_attempts?: number;
+}): WebhookDeliveryRecord {
+  const eventType = normalizeWebhookEventType(input.event_type);
+  const renderStatus = normalizeTerminalRenderStatus(input.render_status);
+  assertWebhookEventMatchesRenderStatus(eventType, renderStatus);
+
+  return {
+    delivery_id: normalizeWebhookRequiredString(input.delivery_id, "delivery_id"),
+    event_type: eventType,
+    job_id: normalizeWebhookRequiredString(input.job_id, "job_id"),
+    render_status: renderStatus,
+    status: "PENDING",
+    attempt_count: 0,
+    max_attempts: normalizeWebhookPositiveInt(
+      input.max_attempts ?? WEBHOOK_DEFAULT_MAX_ATTEMPTS,
+      "max_attempts",
+    ),
+    next_retry_at: null,
+    dead_lettered_at: null,
+  };
+}
+
+export function computeWebhookBackoffWindowMs(attemptNo: number): {
+  min: number;
+  nominal: number;
+  max: number;
+} {
+  const normalizedAttemptNo = normalizeWebhookPositiveInt(attemptNo, "attempt_no");
+  const nominal = WEBHOOK_RETRY_BASE_MS * (2 ** (normalizedAttemptNo - 1));
+  const jitterDelta = Math.trunc(nominal * WEBHOOK_RETRY_JITTER_RATIO);
+  return {
+    min: nominal - jitterDelta,
+    nominal,
+    max: nominal + jitterDelta,
+  };
+}
+
+export function applyWebhookDeliveryAttempt(input: {
+  delivery: WebhookDeliveryRecord;
+  attempted_at: string;
+  response_status?: number | null;
+  transport_error?: string | null;
+}): WebhookDeliveryAttemptDecision {
+  const attemptCount = normalizeApiRequestLimitInt(input.delivery.attempt_count, "attempt_count");
+  if (attemptCount == null) {
+    throw new WebhookDeliveryContractError("attempt_count must be >= 0");
+  }
+
+  const delivery: WebhookDeliveryRecord = {
+    delivery_id: normalizeWebhookRequiredString(input.delivery.delivery_id, "delivery_id"),
+    event_type: normalizeWebhookEventType(input.delivery.event_type),
+    job_id: normalizeWebhookRequiredString(input.delivery.job_id, "job_id"),
+    render_status: normalizeTerminalRenderStatus(input.delivery.render_status),
+    status: normalizeWebhookDeliveryStatus(input.delivery.status),
+    attempt_count: attemptCount,
+    max_attempts: normalizeWebhookPositiveInt(input.delivery.max_attempts, "max_attempts"),
+    next_retry_at: normalizeIsoTimestamp(input.delivery.next_retry_at, "next_retry_at") ?? null,
+    dead_lettered_at:
+      normalizeIsoTimestamp(input.delivery.dead_lettered_at, "dead_lettered_at") ?? null,
+  };
+  if (delivery.status === "DELIVERED" || delivery.status === "DEAD_LETTER") {
+    throw new WebhookDeliveryContractError(
+      `Cannot apply more attempts to terminal delivery status ${delivery.status}`,
+    );
+  }
+  assertWebhookEventMatchesRenderStatus(delivery.event_type, delivery.render_status);
+
+  const attemptedAt = normalizeIsoTimestamp(input.attempted_at, "attempted_at");
+  const attemptedAtDate = new Date(attemptedAt);
+  const attemptNo = delivery.attempt_count + 1;
+  const outcome = classifyWebhookDeliveryAttempt({
+    response_status: input.response_status,
+    transport_error: input.transport_error,
+  });
+  const responseStatus = normalizeWebhookResponseStatus(input.response_status) ?? null;
+
+  if (outcome.outcome === "success") {
+    return {
+      attempt_no: attemptNo,
+      response_status: responseStatus,
+      decision: "DELIVERED",
+      error_code: null,
+      backoff_ms: null,
+      backoff_window_ms: null,
+      next_retry_at: null,
+      delivery: {
+        ...delivery,
+        status: "DELIVERED",
+        attempt_count: attemptNo,
+        next_retry_at: null,
+        dead_lettered_at: null,
+      },
+    };
+  }
+
+  if (outcome.outcome === "terminal" || attemptNo >= delivery.max_attempts) {
+    return {
+      attempt_no: attemptNo,
+      response_status: responseStatus,
+      decision: "DEAD_LETTER",
+      error_code: outcome.error_code ?? null,
+      backoff_ms: null,
+      backoff_window_ms: null,
+      next_retry_at: null,
+      delivery: {
+        ...delivery,
+        status: "DEAD_LETTER",
+        attempt_count: attemptNo,
+        next_retry_at: null,
+        dead_lettered_at: attemptedAtDate.toISOString(),
+      },
+    };
+  }
+
+  const backoffWindow = computeWebhookBackoffWindowMs(attemptNo);
+  const nextRetryAt = new Date(attemptedAtDate.getTime() + backoffWindow.nominal).toISOString();
+  return {
+    attempt_no: attemptNo,
+    response_status: responseStatus,
+    decision: "RETRY",
+    error_code: outcome.error_code ?? null,
+    backoff_ms: backoffWindow.nominal,
+    backoff_window_ms: backoffWindow,
+    next_retry_at: nextRetryAt,
+    delivery: {
+      ...delivery,
+      status: "PENDING",
+      attempt_count: attemptNo,
+      next_retry_at: nextRetryAt,
+      dead_lettered_at: null,
+    },
+  };
 }
 
 function assertValidSnapshotStatus(status: string): asserts status is SnapshotStatus {

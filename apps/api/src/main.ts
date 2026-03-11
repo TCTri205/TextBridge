@@ -1,4 +1,5 @@
 import { canonicalObservabilityPack, defaultRuntimeProfile } from "@textbridge/config";
+import { createInMemoryWebhookDeliveryRepository, createWebhookDeliveryGateway } from "./webhooks.ts";
 import {
   buildV2CompatibilityHeaders,
   createApiAuditLogEvent,
@@ -47,6 +48,13 @@ export {
   type JobStatusRecord,
   type JobStatusRepository,
 } from "./jobs.ts";
+
+export {
+  createInMemoryWebhookDeliveryRepository,
+  createWebhookDeliveryGateway,
+  type WebhookDeliveryGateway,
+  type WebhookDeliveryRepository,
+} from "./webhooks.ts";
 
 export interface ApiAuditEmitter {
   emit(input: CreateApiAuditLogEventInput): ApiAuditLogEvent;
@@ -168,5 +176,8 @@ export function bootstrapApi() {
     requestLimits: createApiRequestLimitVerifier(),
     compatibilityHeaders: createCompatibilityHeaderGateway(),
     webhookSecurity: createWebhookSecurityVerifier(),
+    webhookDeliveries: createWebhookDeliveryGateway({
+      repository: createInMemoryWebhookDeliveryRepository(),
+    }),
   };
 }
