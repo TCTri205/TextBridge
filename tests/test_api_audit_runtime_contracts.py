@@ -103,13 +103,78 @@ try {
         self.assertFalse(payload["ok"])
         self.assertIn("/v2 API boundary", payload["message"])
 
+    def test_runtime_contract_enforces_webhook_anti_replay(self):
+        payload = run_node(
+            """
+import {
+  WEBHOOK_REPLAY_WINDOW_SECONDS,
+  WEBHOOK_SKEW_TOLERANCE_SECONDS,
+  evaluateWebhookRequest,
+} from "./packages/contracts/src/index.ts";
+
+const nowUtcMs = Date.parse("2026-03-11T10:00:00.000Z");
+const seenNonces = new Set();
+
+const first = evaluateWebhookRequest({
+  nowUtcMs,
+  signature: "sig",
+  timestamp: "2026-03-11T09:59:30.000Z",
+  nonce: " nonce-1 ",
+  seenNonces,
+});
+
+const replay = evaluateWebhookRequest({
+  nowUtcMs,
+  signature: "sig",
+  timestamp: "2026-03-11T09:59:30.000Z",
+  nonce: "nonce-1",
+  seenNonces,
+});
+
+const tooOld = evaluateWebhookRequest({
+  nowUtcMs,
+  signature: "sig",
+  timestamp: new Date(nowUtcMs - (WEBHOOK_REPLAY_WINDOW_SECONDS * 1000) - 1).toISOString(),
+  nonce: "nonce-2",
+  seenNonces: new Set(),
+});
+
+const tooNew = evaluateWebhookRequest({
+  nowUtcMs,
+  signature: "sig",
+  timestamp: new Date(nowUtcMs + (WEBHOOK_SKEW_TOLERANCE_SECONDS * 1000) + 1).toISOString(),
+  nonce: "nonce-3",
+  seenNonces: new Set(),
+});
+
+console.log(JSON.stringify({
+  first,
+  replay,
+  tooOld,
+  tooNew,
+  seenNonces: Array.from(seenNonces.values()),
+}));
+""".strip()
+        )
+
+        self.assertEqual(payload["first"]["action"], "accept")
+        self.assertEqual(payload["replay"]["action"], "reject")
+        self.assertEqual(payload["replay"]["error_code"], "ERROR_CALLBACK_REPLAY_REJECTED")
+        self.assertEqual(payload["replay"]["reason"], "nonce_replayed")
+        self.assertEqual(payload["tooOld"]["reason"], "timestamp_too_old")
+        self.assertEqual(payload["tooNew"]["reason"], "timestamp_too_new")
+        self.assertEqual(payload["seenNonces"], ["nonce-1"])
+
     def test_api_bootstrap_exposes_audit_emitter_seam(self):
         api_text = API_MAIN_PATH.read_text(encoding="utf-8")
 
         self.assertIn("createApiAuditLogEvent", api_text)
+        self.assertIn("evaluateWebhookRequest", api_text)
         self.assertIn("export function createApiAuditEmitter()", api_text)
+        self.assertIn("export function createWebhookSecurityVerifier()", api_text)
         self.assertIn("emit(input)", api_text)
         self.assertIn("audit: createApiAuditEmitter()", api_text)
+        self.assertIn("webhookSecurity: createWebhookSecurityVerifier()", api_text)
 
 
 if __name__ == "__main__":

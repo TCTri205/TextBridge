@@ -22,6 +22,15 @@ export interface ServiceObservabilitySnapshot {
   signals: ObservabilitySignalSnapshot[];
 }
 
+export const WEBHOOK_REPLAY_WINDOW_SECONDS = 5 * 60;
+export const WEBHOOK_SKEW_TOLERANCE_SECONDS = 90;
+
+export interface WebhookVerificationDecision {
+  action: "accept" | "reject";
+  error_code?: string;
+  reason?: string;
+}
+
 export const apiAuditDecisions = ["allow", "reject"] as const;
 
 export type ApiAuditDecision = (typeof apiAuditDecisions)[number];
@@ -120,6 +129,13 @@ export class ApiAuditLogEventError extends Error {
   }
 }
 
+export class WebhookSecurityContractError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "WebhookSecurityContractError";
+  }
+}
+
 export function createHealthSnapshot(service: RuntimeService, profile: string): HealthSnapshot {
   return {
     service,
@@ -191,6 +207,28 @@ function validateOptionalNonNegativeInteger(
     throw new ApiAuditLogEventError(`${fieldName} must be a non-negative integer`);
   }
   return value;
+}
+
+function normalizeWebhookRequiredString(value: string, fieldName: string): string {
+  if (typeof value !== "string") {
+    throw new WebhookSecurityContractError(`${fieldName} must be a string`);
+  }
+
+  const normalized = value.trim();
+  if (!normalized) {
+    throw new WebhookSecurityContractError(`${fieldName} must be non-empty`);
+  }
+
+  return normalized;
+}
+
+function parseWebhookTimestamp(timestamp: string): number {
+  const normalized = normalizeWebhookRequiredString(timestamp, "timestamp");
+  const parsed = Date.parse(normalized);
+  if (Number.isNaN(parsed)) {
+    throw new WebhookSecurityContractError("timestamp must be valid ISO-8601");
+  }
+  return parsed;
 }
 
 export function createApiAuditLogEvent(
@@ -273,6 +311,76 @@ export function createApiAuditLogEvent(
   }
 
   return event;
+}
+
+export function evaluateWebhookRequest(options: {
+  nowUtcMs: number;
+  signature: string | null | undefined;
+  timestamp: string | null | undefined;
+  nonce: string | null | undefined;
+  seenNonces: Set<string>;
+}): WebhookVerificationDecision {
+  if (!Number.isFinite(options.nowUtcMs)) {
+    throw new WebhookSecurityContractError("nowUtcMs must be a finite epoch-millisecond number");
+  }
+
+  if (options.signature == null) {
+    return {
+      action: "reject",
+      error_code: "ERROR_CALLBACK_UNAUTHORIZED",
+      reason: "missing_signature",
+    };
+  }
+
+  if (options.timestamp == null) {
+    return {
+      action: "reject",
+      error_code: "ERROR_CALLBACK_UNAUTHORIZED",
+      reason: "missing_timestamp",
+    };
+  }
+
+  if (options.nonce == null) {
+    return {
+      action: "reject",
+      error_code: "ERROR_CALLBACK_UNAUTHORIZED",
+      reason: "missing_nonce",
+    };
+  }
+
+  normalizeWebhookRequiredString(options.signature, "signature");
+  const timestampMs = parseWebhookTimestamp(options.timestamp);
+  const normalizedNonce = normalizeWebhookRequiredString(options.nonce, "nonce");
+
+  const oldestAllowed = options.nowUtcMs - WEBHOOK_REPLAY_WINDOW_SECONDS * 1000;
+  const newestAllowed = options.nowUtcMs + WEBHOOK_SKEW_TOLERANCE_SECONDS * 1000;
+
+  if (timestampMs < oldestAllowed) {
+    return {
+      action: "reject",
+      error_code: "ERROR_CALLBACK_REPLAY_REJECTED",
+      reason: "timestamp_too_old",
+    };
+  }
+
+  if (timestampMs > newestAllowed) {
+    return {
+      action: "reject",
+      error_code: "ERROR_CALLBACK_REPLAY_REJECTED",
+      reason: "timestamp_too_new",
+    };
+  }
+
+  if (options.seenNonces.has(normalizedNonce)) {
+    return {
+      action: "reject",
+      error_code: "ERROR_CALLBACK_REPLAY_REJECTED",
+      reason: "nonce_replayed",
+    };
+  }
+
+  options.seenNonces.add(normalizedNonce);
+  return { action: "accept" };
 }
 
 function assertValidSnapshotStatus(status: string): asserts status is SnapshotStatus {

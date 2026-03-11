@@ -3,13 +3,25 @@ import {
   createApiAuditLogEvent,
   createHealthSnapshot,
   createServiceObservabilitySnapshot,
+  evaluateWebhookRequest,
   type ApiAuditLogEvent,
   type CreateApiAuditLogEventInput,
+  type WebhookVerificationDecision,
 } from "@textbridge/contracts";
 
 export interface ApiAuditEmitter {
   emit(input: CreateApiAuditLogEventInput): ApiAuditLogEvent;
   readonly events: readonly ApiAuditLogEvent[];
+}
+
+export interface WebhookSecurityVerifier {
+  verify(input: {
+    nowUtcMs: number;
+    signature: string | null | undefined;
+    timestamp: string | null | undefined;
+    nonce: string | null | undefined;
+  }): WebhookVerificationDecision;
+  readonly seenNonces: ReadonlySet<string>;
 }
 
 export function createApiAuditEmitter(): ApiAuditEmitter {
@@ -27,6 +39,22 @@ export function createApiAuditEmitter(): ApiAuditEmitter {
   };
 }
 
+export function createWebhookSecurityVerifier(): WebhookSecurityVerifier {
+  const seenNonces = new Set<string>();
+
+  return {
+    verify(input) {
+      return evaluateWebhookRequest({
+        ...input,
+        seenNonces,
+      });
+    },
+    get seenNonces() {
+      return seenNonces;
+    },
+  };
+}
+
 export function bootstrapApi() {
   return {
     health: createHealthSnapshot("api", defaultRuntimeProfile.name),
@@ -37,5 +65,6 @@ export function bootstrapApi() {
       signals: canonicalObservabilityPack.signals.filter((signal) => signal.services.includes("api")),
     }),
     audit: createApiAuditEmitter(),
+    webhookSecurity: createWebhookSecurityVerifier(),
   };
 }
