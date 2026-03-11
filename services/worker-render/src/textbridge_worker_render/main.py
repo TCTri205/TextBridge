@@ -70,6 +70,270 @@ class RetryDecision:
     telemetry: dict[str, object]
 
 
+RENDER_JOB_STATUSES = ("PENDING", "RUNNING", "COMPLETED", "FAILED")
+TERMINAL_JOB_STATUSES = {"COMPLETED", "FAILED"}
+
+
+@dataclass(frozen=True)
+class LeaseConflictDetails:
+    expected_claim_version: int
+    provided_claim_version: int
+    expected_worker_lease_token: str | None
+    provided_worker_lease_token: str | None
+
+
+@dataclass(frozen=True)
+class RenderLeaseTrackedJob:
+    job_id: str
+    status: Literal["PENDING", "RUNNING", "COMPLETED", "FAILED"] = "PENDING"
+    lease_expires_at: int | None = None
+    last_heartbeat_at: int | None = None
+    worker_lease_token: str | None = None
+    claim_version: int = 0
+    terminal_written_at: int | None = None
+    last_claimed_at: int | None = None
+    result_url: str | None = None
+    error_code: str | None = None
+    abort_requested_at: int | None = None
+    abort_reason: str | None = None
+    cleanup_released_at: int | None = None
+    snapshot_reconciled: bool = False
+    document_reconciled: bool = False
+
+
+@dataclass(frozen=True)
+class RenderLeaseDecision:
+    action: str
+    job: RenderLeaseTrackedJob
+    accepted: bool
+    reason_code: str | None = None
+    conflict: LeaseConflictDetails | None = None
+
+
+def _require_non_empty(value: str, field_name: str) -> str:
+    if not isinstance(value, str):
+        raise ValueError(f"{field_name} must be a string")
+    normalized = value.strip()
+    if not normalized:
+        raise ValueError(f"{field_name} must be non-empty")
+    return normalized
+
+
+def _require_non_negative_int(value: int, field_name: str) -> int:
+    if not isinstance(value, int):
+        raise ValueError(f"{field_name} must be an integer")
+    if value < 0:
+        raise ValueError(f"{field_name} must be >= 0")
+    return value
+
+
+def _require_positive_int(value: int, field_name: str) -> int:
+    normalized = _require_non_negative_int(value, field_name)
+    if normalized <= 0:
+        raise ValueError(f"{field_name} must be > 0")
+    return normalized
+
+
+def _assert_valid_render_job_status(status: str) -> None:
+    if status not in RENDER_JOB_STATUSES:
+        raise ValueError(f"Unknown render job status '{status}'")
+
+
+def _reject_lease_decision(
+    job: RenderLeaseTrackedJob,
+    *,
+    reason_code: str,
+    conflict: LeaseConflictDetails | None = None,
+) -> RenderLeaseDecision:
+    return RenderLeaseDecision(
+        action="reject",
+        job=job,
+        accepted=False,
+        reason_code=reason_code,
+        conflict=conflict,
+    )
+
+
+def _build_lease_conflict(
+    job: RenderLeaseTrackedJob,
+    *,
+    worker_lease_token: str,
+    claim_version: int,
+) -> LeaseConflictDetails | None:
+    if (
+        job.worker_lease_token == worker_lease_token
+        and job.claim_version == claim_version
+    ):
+        return None
+    return LeaseConflictDetails(
+        expected_claim_version=job.claim_version,
+        provided_claim_version=claim_version,
+        expected_worker_lease_token=job.worker_lease_token,
+        provided_worker_lease_token=worker_lease_token,
+    )
+
+
+def claim_render_job(
+    job: RenderLeaseTrackedJob,
+    *,
+    worker_lease_token: str,
+    now: int,
+    lease_ttl_sec: int,
+) -> RenderLeaseDecision:
+    _assert_valid_render_job_status(job.status)
+    worker_lease_token = _require_non_empty(worker_lease_token, "worker_lease_token")
+    now = _require_non_negative_int(now, "now")
+    lease_ttl_sec = _require_positive_int(lease_ttl_sec, "lease_ttl_sec")
+
+    if job.status != "PENDING":
+        return _reject_lease_decision(job, reason_code="job_not_pending")
+
+    claimed = RenderLeaseTrackedJob(
+        job_id=job.job_id,
+        status="RUNNING",
+        lease_expires_at=now + lease_ttl_sec,
+        last_heartbeat_at=now,
+        worker_lease_token=worker_lease_token,
+        claim_version=job.claim_version + 1,
+        terminal_written_at=job.terminal_written_at,
+        last_claimed_at=now,
+        result_url=job.result_url,
+        error_code=job.error_code,
+        abort_requested_at=job.abort_requested_at,
+        abort_reason=job.abort_reason,
+        cleanup_released_at=job.cleanup_released_at,
+        snapshot_reconciled=job.snapshot_reconciled,
+        document_reconciled=job.document_reconciled,
+    )
+    return RenderLeaseDecision(action="claim", job=claimed, accepted=True)
+
+
+def reclaim_render_job(
+    job: RenderLeaseTrackedJob,
+    *,
+    worker_lease_token: str,
+    now: int,
+    lease_ttl_sec: int,
+) -> RenderLeaseDecision:
+    _assert_valid_render_job_status(job.status)
+    worker_lease_token = _require_non_empty(worker_lease_token, "worker_lease_token")
+    now = _require_non_negative_int(now, "now")
+    lease_ttl_sec = _require_positive_int(lease_ttl_sec, "lease_ttl_sec")
+
+    if job.status != "RUNNING":
+        return _reject_lease_decision(job, reason_code="job_not_running")
+    if job.terminal_written_at is not None:
+        return _reject_lease_decision(job, reason_code="terminal_state_already_written")
+    if job.lease_expires_at is None or job.lease_expires_at > now:
+        return _reject_lease_decision(job, reason_code="lease_not_expired")
+
+    reclaimed = RenderLeaseTrackedJob(
+        job_id=job.job_id,
+        status=job.status,
+        lease_expires_at=now + lease_ttl_sec,
+        last_heartbeat_at=now,
+        worker_lease_token=worker_lease_token,
+        claim_version=job.claim_version + 1,
+        terminal_written_at=job.terminal_written_at,
+        last_claimed_at=now,
+        result_url=job.result_url,
+        error_code=job.error_code,
+        abort_requested_at=job.abort_requested_at,
+        abort_reason=job.abort_reason,
+        cleanup_released_at=job.cleanup_released_at,
+        snapshot_reconciled=job.snapshot_reconciled,
+        document_reconciled=job.document_reconciled,
+    )
+    return RenderLeaseDecision(action="reclaim", job=reclaimed, accepted=True)
+
+
+def request_render_job_abort(
+    job: RenderLeaseTrackedJob,
+    *,
+    now: int,
+    reason: str,
+) -> RenderLeaseDecision:
+    _assert_valid_render_job_status(job.status)
+    now = _require_non_negative_int(now, "now")
+    reason = _require_non_empty(reason, "reason")
+
+    if job.status in TERMINAL_JOB_STATUSES or job.terminal_written_at is not None:
+        return _reject_lease_decision(job, reason_code="terminal_state_already_written")
+
+    aborted = RenderLeaseTrackedJob(
+        job_id=job.job_id,
+        status=job.status,
+        lease_expires_at=job.lease_expires_at,
+        last_heartbeat_at=job.last_heartbeat_at,
+        worker_lease_token=job.worker_lease_token,
+        claim_version=job.claim_version,
+        terminal_written_at=job.terminal_written_at,
+        last_claimed_at=job.last_claimed_at,
+        result_url=job.result_url,
+        error_code=job.error_code,
+        abort_requested_at=now,
+        abort_reason=reason,
+        cleanup_released_at=job.cleanup_released_at,
+        snapshot_reconciled=job.snapshot_reconciled,
+        document_reconciled=job.document_reconciled,
+    )
+    return RenderLeaseDecision(action="request_abort", job=aborted, accepted=True)
+
+
+def reconcile_render_recovery_failure(
+    job: RenderLeaseTrackedJob,
+    *,
+    worker_lease_token: str,
+    claim_version: int,
+    now: int,
+    error_code: str | None = None,
+) -> RenderLeaseDecision:
+    _assert_valid_render_job_status(job.status)
+    worker_lease_token = _require_non_empty(worker_lease_token, "worker_lease_token")
+    claim_version = _require_non_negative_int(claim_version, "claim_version")
+    now = _require_non_negative_int(now, "now")
+    normalized_error_code = (
+        _require_non_empty(error_code, "error_code") if error_code is not None else None
+    )
+
+    if job.status != "RUNNING":
+        return _reject_lease_decision(job, reason_code="job_not_running")
+    if job.terminal_written_at is not None or job.status in TERMINAL_JOB_STATUSES:
+        return _reject_lease_decision(job, reason_code="terminal_state_already_written")
+
+    conflict = _build_lease_conflict(
+        job,
+        worker_lease_token=worker_lease_token,
+        claim_version=claim_version,
+    )
+    if conflict is not None:
+        return _reject_lease_decision(
+            job,
+            reason_code="stale_owner_rejected",
+            conflict=conflict,
+        )
+
+    reconciled = RenderLeaseTrackedJob(
+        job_id=job.job_id,
+        status="FAILED",
+        lease_expires_at=None,
+        last_heartbeat_at=now,
+        worker_lease_token=job.worker_lease_token,
+        claim_version=job.claim_version,
+        terminal_written_at=now,
+        last_claimed_at=job.last_claimed_at,
+        result_url=job.result_url,
+        error_code=normalized_error_code
+        or ("ERROR_RENDER_ABORTED" if job.abort_requested_at is not None else "ERROR_RENDER_RECOVERY_FAILED"),
+        abort_requested_at=job.abort_requested_at,
+        abort_reason=job.abort_reason,
+        cleanup_released_at=now,
+        snapshot_reconciled=True,
+        document_reconciled=True,
+    )
+    return RenderLeaseDecision(action="recover_failure", job=reconciled, accepted=True)
+
+
 def bootstrap_render_worker() -> RenderJob:
     runtime_profile = load_canonical_runtime_profile()
     observability_pack = load_observability_pack()
