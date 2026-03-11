@@ -48,6 +48,21 @@ export {
   type JobStatusRecord,
   type JobStatusRepository,
 } from "./jobs.ts";
+export {
+  createInMemoryRenderAuditSink,
+  createInMemoryRenderJobRepository,
+  createRenderSubmitGateway,
+  resolveRenderExecutionProfile,
+  type RenderAuditSink,
+  type RenderDeliveryMode,
+  type RenderExecutionProfile,
+  type RenderJobRecord,
+  type RenderJobRepository,
+  type RenderSubmitAcceptedEnvelope,
+  type RenderSubmitDecision,
+  type RenderSubmitErrorEnvelope,
+  type RenderSubmitRequest,
+} from "./render.ts";
 
 export {
   createInMemoryWebhookDeliveryRepository,
@@ -181,3 +196,4 @@ export function bootstrapApi() {
     }),
   };
 }
+
