@@ -143,6 +143,139 @@ type OperatorSurface = {
   visibleIn: readonly UserMode[];
   detail: string;
 };
+type EditorCanvasBlockType = "TEXT" | "FIGURE" | "TABLE" | "DECORATIVE";
+
+type EditorCanvasBlock = {
+  blockId: string;
+  blockType: EditorCanvasBlockType;
+  label: string;
+};
+
+type EditorCanvasAnchor = {
+  anchorId: string;
+  blockId: string;
+};
+
+type EditorCanvasMappingReport = {
+  missingAnchors: string[];
+  duplicateAnchors: string[];
+  orphanAnchors: string[];
+};
+
+type EditorCanvasPreflightState = {
+  ok: boolean;
+  code: "CLIENT_MARKDOWN_SYNTAX_INVALID" | "ERROR_MAPPING_FAILED" | null;
+  mappingReport: EditorCanvasMappingReport;
+};
+
+const editorCanvasBlocks: readonly EditorCanvasBlock[] = [
+  { blockId: "block_text_001", blockType: "TEXT", label: "Intro paragraph" },
+  { blockId: "block_text_002", blockType: "TEXT", label: "Key translation note" },
+  { blockId: "block_figure_001", blockType: "FIGURE", label: "Figure preview" },
+  { blockId: "block_table_001", blockType: "TABLE", label: "Terminology table" },
+];
+
+const editorCanvasAnchors: readonly EditorCanvasAnchor[] = [
+  { anchorId: "block_text_001", blockId: "block_text_001" },
+  { anchorId: "block_text_002", blockId: "block_text_002" },
+];
+
+const canonicalEditorCanvasMarkdown = [
+  "[Opening copy]{#block_text_001}",
+  "[Translator note]{#block_text_002}",
+].join("\n");
+
+const editorCanvasNonEditableTypes: readonly EditorCanvasBlockType[] = [
+  "FIGURE",
+  "TABLE",
+  "DECORATIVE",
+];
+
+function deriveEditableAnchorIds(
+  blocks: readonly EditorCanvasBlock[],
+  anchors: readonly EditorCanvasAnchor[],
+): string[] {
+  const blockTypes = new Map(blocks.map((block) => [block.blockId, block.blockType]));
+
+  return anchors
+    .filter((anchor) => anchor.anchorId === anchor.blockId)
+    .filter((anchor) => blockTypes.get(anchor.blockId) === "TEXT")
+    .map((anchor) => anchor.blockId);
+}
+
+function hasMalformedAnchorSyntax(markdown: string): boolean {
+  const openBrackets = markdown.match(/\[/g)?.length ?? 0;
+  const anchorStarts = markdown.match(/\]\{#/g)?.length ?? 0;
+  const closingBraces = markdown.match(/\}/g)?.length ?? 0;
+
+  if (openBrackets !== anchorStarts || anchorStarts !== closingBraces) {
+    return true;
+  }
+
+  return /\[[^\]]+\]\{#[A-Za-z0-9_-]+$/.test(markdown);
+}
+
+function extractAnchorIds(markdown: string): string[] {
+  return Array.from(markdown.matchAll(/\[[^\]]+\]\{#([A-Za-z0-9_-]+)\}/g), (match) => match[1]);
+}
+
+function deriveEditorCanvasPreflightState(
+  markdown: string,
+  blocks: readonly EditorCanvasBlock[],
+  anchors: readonly EditorCanvasAnchor[],
+): EditorCanvasPreflightState {
+  if (hasMalformedAnchorSyntax(markdown)) {
+    return {
+      ok: false,
+      code: "CLIENT_MARKDOWN_SYNTAX_INVALID",
+      mappingReport: {
+        missingAnchors: [],
+        duplicateAnchors: [],
+        orphanAnchors: [],
+      },
+    };
+  }
+
+  const editableAnchorIds = deriveEditableAnchorIds(blocks, anchors);
+  const tokenIds = extractAnchorIds(markdown);
+  const tokenIdSet = new Set(tokenIds);
+  const editableAnchorSet = new Set(editableAnchorIds);
+  const blockTypeById = new Map(blocks.map((block) => [block.blockId, block.blockType]));
+
+  const missingAnchors = editableAnchorIds.filter((anchorId) => !tokenIdSet.has(anchorId));
+  const duplicateAnchors = tokenIds.filter((anchorId, index) => tokenIds.indexOf(anchorId) !== index);
+  const orphanAnchors = tokenIds.filter((anchorId) => {
+    const blockType = blockTypeById.get(anchorId);
+    return blockType !== "TEXT" || !editableAnchorSet.has(anchorId);
+  });
+
+  const mappingReport = {
+    missingAnchors,
+    duplicateAnchors: Array.from(new Set(duplicateAnchors)),
+    orphanAnchors: Array.from(new Set(orphanAnchors)),
+  };
+
+  return {
+    ok:
+      mappingReport.missingAnchors.length === 0
+      && mappingReport.duplicateAnchors.length === 0
+      && mappingReport.orphanAnchors.length === 0,
+    code:
+      mappingReport.missingAnchors.length > 0
+      || mappingReport.duplicateAnchors.length > 0
+      || mappingReport.orphanAnchors.length > 0
+        ? "ERROR_MAPPING_FAILED"
+        : null,
+    mappingReport,
+  };
+}
+
+function selectEditableCanvasBlock(
+  blockId: string,
+  editableAnchorIds: readonly string[],
+): string | null {
+  return editableAnchorIds.includes(blockId) ? blockId : null;
+}
 
 function derivePollDelayLabel(jobStatus: JobStatus, retryAfterSeconds: number | null): string {
   if (jobStatus === "COMPLETED" || jobStatus === "FAILED") {
@@ -322,6 +455,90 @@ export function AccessibilityTelemetryShell() {
           <dd>{conflictFrequencyLabel}</dd>
         </dl>
       </section>
+    </section>
+  );
+}
+
+export function MainEditorSplitShell() {
+  const [layoutMarkdown, setLayoutMarkdown] = useState(canonicalEditorCanvasMarkdown);
+  const [selectedAnchorId, setSelectedAnchorId] = useState<string>("block_text_001");
+  const [snapshotStatus, setSnapshotStatus] = useState<"DRAFT" | "LOCKED">("DRAFT");
+
+  const editableAnchorIds = useMemo(
+    () => deriveEditableAnchorIds(editorCanvasBlocks, editorCanvasAnchors),
+    [],
+  );
+  const preflight = useMemo(
+    () => deriveEditorCanvasPreflightState(layoutMarkdown, editorCanvasBlocks, editorCanvasAnchors),
+    [layoutMarkdown],
+  );
+
+  return (
+    <section aria-labelledby="main-editor-split-heading">
+      <h2 id="main-editor-split-heading">Main Editor Split Shell</h2>
+      <p>
+        Editor/canvas coordination keeps canonical `block_id` focus sync and excludes
+        non-editable blocks from canvas-driven edit state.
+      </p>
+      <p>{`selectedAnchor=${selectedAnchorId}; snapshotStatus=${snapshotStatus}; preflight=${preflight.code ?? "PASS"}`}</p>
+      <div
+        aria-label="Editor canvas split"
+        style={{ display: "grid", gap: "1rem", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))" }}
+      >
+        <section aria-labelledby="canonical-editor-heading">
+          <h3 id="canonical-editor-heading">Canonical Markdown Editor</h3>
+          <p>Editable anchors only: `[Text]{#block_id}` tokens stay canonical.</p>
+          <textarea
+            aria-label="Canonical markdown editor"
+            value={layoutMarkdown}
+            onChange={(event) => setLayoutMarkdown(event.target.value)}
+          />
+          <div role="status" aria-live="polite">
+            {preflight.ok
+              ? "Preflight ready for PATCH /layout."
+              : `Preflight blocked: ${preflight.code}`}
+          </div>
+          <p>{`missingAnchors=${preflight.mappingReport.missingAnchors.join(",") || "none"}`}</p>
+          <p>{`duplicateAnchors=${preflight.mappingReport.duplicateAnchors.join(",") || "none"}`}</p>
+          <p>{`orphanAnchors=${preflight.mappingReport.orphanAnchors.join(",") || "none"}`}</p>
+        </section>
+        <section aria-labelledby="layout-canvas-heading">
+          <h3 id="layout-canvas-heading">Layout Canvas</h3>
+          <p>Canvas click may focus the editor only for editable `TEXT` anchors.</p>
+          <div role="list" aria-label="Canvas block list">
+            {editorCanvasBlocks.map((block) => {
+              const isEditable = !editorCanvasNonEditableTypes.includes(block.blockType);
+              return (
+                <button
+                  key={block.blockId}
+                  type="button"
+                  disabled={!isEditable}
+                  style={selectedAnchorId === block.blockId ? focusRingStyle : undefined}
+                  onClick={() => {
+                    const nextSelection = selectEditableCanvasBlock(block.blockId, editableAnchorIds);
+                    if (nextSelection !== null) {
+                      setSelectedAnchorId(nextSelection);
+                    }
+                  }}
+                >
+                  {`${block.label} (${block.blockType}) ${isEditable ? "editable-anchor" : "read-only"}`}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      </div>
+      <div>
+        <button type="button" onClick={() => setSnapshotStatus("DRAFT")}>
+          Mark Snapshot Draft
+        </button>
+        <button type="button" onClick={() => setSnapshotStatus("LOCKED")}>
+          Mark Snapshot Locked
+        </button>
+        <button type="button" disabled={!preflight.ok || snapshotStatus !== "DRAFT"}>
+          Save Layout Patch
+        </button>
+      </div>
     </section>
   );
 }

@@ -9,6 +9,8 @@ class WebEditorSafetyShellTests(unittest.TestCase):
     def test_web_homepage_mounts_editor_safety_shell(self):
         page_text = (ROOT / "apps" / "web" / "app" / "page.tsx").read_text(encoding="utf-8")
 
+        self.assertIn("MainEditorSplitShell", page_text)
+        self.assertIn("<MainEditorSplitShell />", page_text)
         self.assertIn("AccessibilityTelemetryShell", page_text)
         self.assertIn("<AccessibilityTelemetryShell />", page_text)
         self.assertIn("EditorSafetyShell", page_text)
@@ -21,6 +23,13 @@ class WebEditorSafetyShellTests(unittest.TestCase):
     def test_ui_shell_exposes_unsaved_changes_and_beforeunload_guard(self):
         ui_text = (ROOT / "packages" / "ui" / "src" / "index.tsx").read_text(encoding="utf-8")
 
+        self.assertIn("Main Editor Split Shell", ui_text)
+        self.assertIn("Canonical Markdown Editor", ui_text)
+        self.assertIn("Layout Canvas", ui_text)
+        self.assertIn("editable-anchor", ui_text)
+        self.assertIn("CLIENT_MARKDOWN_SYNTAX_INVALID", ui_text)
+        self.assertIn("ERROR_MAPPING_FAILED", ui_text)
+        self.assertIn("Save Layout Patch", ui_text)
         self.assertIn('window.addEventListener("beforeunload"', ui_text)
         self.assertIn("hasUnsavedChanges", ui_text)
         self.assertIn("Retry-After", ui_text)

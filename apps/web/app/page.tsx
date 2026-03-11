@@ -5,6 +5,7 @@ import {
   AppShell,
   EditorSafetyShell,
   LargeDocumentVirtualizationShell,
+  MainEditorSplitShell,
   OperatorModeShell,
 } from "@textbridge/ui";
 
@@ -16,6 +17,7 @@ export default function HomePage() {
         subtitle={`Profile: ${defaultRuntimeProfile.name}`}
         items={runtimeServices}
       />
+      <MainEditorSplitShell />
       <AccessibilityTelemetryShell />
       <EditorSafetyShell />
       <OperatorModeShell />
