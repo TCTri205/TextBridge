@@ -74,6 +74,39 @@ export interface JobEnvelope {
   stage: "parse" | "render";
 }
 
+export const stage2LayoutDomains = ["UI", "MANGA"] as const;
+export type Stage2LayoutDomain = (typeof stage2LayoutDomains)[number];
+export const STAGE2_LAYOUT_POLICY_VERSION = "layout-stage2-v1";
+
+export interface Stage2ResolvedLine {
+  lineId: string;
+  page: number;
+  blockIds: string[];
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+  engineReadingOrder: number | null;
+}
+
+export interface Stage2ResolvedParagraph {
+  paragraphId: string;
+  page: number;
+  lineIds: string[];
+  blockIds: string[];
+}
+
+export interface Stage2LayoutSnapshot {
+  domain: Stage2LayoutDomain;
+  layoutPolicyVersion: typeof STAGE2_LAYOUT_POLICY_VERSION;
+  readingOrderSource: "heuristic" | "extraction";
+  readingOrderConfidence: number | null;
+  heightMedian: number;
+  orderedBlockIds: string[];
+  lines: Stage2ResolvedLine[];
+  paragraphs: Stage2ResolvedParagraph[];
+}
+
 export const snapshotStatuses = ["DRAFT", "LOCKED", "ARCHIVED"] as const;
 
 export type SnapshotStatus = (typeof snapshotStatuses)[number];
@@ -136,11 +169,122 @@ export class WebhookSecurityContractError extends Error {
   }
 }
 
+export class Stage2LayoutContractError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "Stage2LayoutContractError";
+  }
+}
+
 export function createHealthSnapshot(service: RuntimeService, profile: string): HealthSnapshot {
   return {
     service,
     profile,
     status: "ok",
+  };
+}
+
+function normalizeStage2RequiredString(value: string, fieldName: string): string {
+  if (typeof value !== "string") {
+    throw new Stage2LayoutContractError(`${fieldName} must be a string`);
+  }
+
+  const normalized = value.trim();
+  if (!normalized) {
+    throw new Stage2LayoutContractError(`${fieldName} must be non-empty`);
+  }
+  return normalized;
+}
+
+function normalizeStage2Number(value: number, fieldName: string): number {
+  if (!Number.isFinite(value)) {
+    throw new Stage2LayoutContractError(`${fieldName} must be a finite number`);
+  }
+  return value;
+}
+
+function normalizeStage2Page(value: number, fieldName: string): number {
+  if (!Number.isInteger(value) || value < 0) {
+    throw new Stage2LayoutContractError(`${fieldName} must be a non-negative integer`);
+  }
+  return value;
+}
+
+function normalizeStage2Domain(domain: string): Stage2LayoutDomain {
+  const normalized = normalizeStage2RequiredString(domain, "domain").toUpperCase();
+  if (!stage2LayoutDomains.includes(normalized as Stage2LayoutDomain)) {
+    throw new Stage2LayoutContractError(
+      `domain must be one of ${stage2LayoutDomains.join(", ")}`,
+    );
+  }
+  return normalized as Stage2LayoutDomain;
+}
+
+function normalizeBlockIds(values: string[], fieldName: string): string[] {
+  if (!Array.isArray(values) || values.length === 0) {
+    throw new Stage2LayoutContractError(`${fieldName} must contain at least one block id`);
+  }
+  return values.map((value, index) =>
+    normalizeStage2RequiredString(value, `${fieldName}[${index}]`),
+  );
+}
+
+export function createStage2LayoutSnapshot(input: Stage2LayoutSnapshot): Stage2LayoutSnapshot {
+  if (input.layoutPolicyVersion !== STAGE2_LAYOUT_POLICY_VERSION) {
+    throw new Stage2LayoutContractError(
+      `layoutPolicyVersion must be ${STAGE2_LAYOUT_POLICY_VERSION}`,
+    );
+  }
+
+  if (input.readingOrderSource !== "heuristic" && input.readingOrderSource !== "extraction") {
+    throw new Stage2LayoutContractError("readingOrderSource must be heuristic or extraction");
+  }
+
+  const readingOrderConfidence =
+    input.readingOrderConfidence == null
+      ? null
+      : normalizeStage2Number(input.readingOrderConfidence, "readingOrderConfidence");
+  if (readingOrderConfidence != null && (readingOrderConfidence < 0 || readingOrderConfidence > 1)) {
+    throw new Stage2LayoutContractError("readingOrderConfidence must be between 0 and 1");
+  }
+
+  return {
+    domain: normalizeStage2Domain(input.domain),
+    layoutPolicyVersion: STAGE2_LAYOUT_POLICY_VERSION,
+    readingOrderSource: input.readingOrderSource,
+    readingOrderConfidence,
+    heightMedian: normalizeStage2Number(input.heightMedian, "heightMedian"),
+    orderedBlockIds: normalizeBlockIds(input.orderedBlockIds, "orderedBlockIds"),
+    lines: input.lines.map((line, index) => ({
+      lineId: normalizeStage2RequiredString(line.lineId, `lines[${index}].lineId`),
+      page: normalizeStage2Page(line.page, `lines[${index}].page`),
+      blockIds: normalizeBlockIds(line.blockIds, `lines[${index}].blockIds`),
+      top: normalizeStage2Number(line.top, `lines[${index}].top`),
+      bottom: normalizeStage2Number(line.bottom, `lines[${index}].bottom`),
+      left: normalizeStage2Number(line.left, `lines[${index}].left`),
+      right: normalizeStage2Number(line.right, `lines[${index}].right`),
+      engineReadingOrder:
+        line.engineReadingOrder == null
+          ? null
+          : normalizeStage2Page(
+              line.engineReadingOrder,
+              `lines[${index}].engineReadingOrder`,
+            ),
+    })),
+    paragraphs: input.paragraphs.map((paragraph, index) => ({
+      paragraphId: normalizeStage2RequiredString(
+        paragraph.paragraphId,
+        `paragraphs[${index}].paragraphId`,
+      ),
+      page: normalizeStage2Page(paragraph.page, `paragraphs[${index}].page`),
+      lineIds: paragraph.lineIds.map((lineId, lineIndex) =>
+        normalizeStage2RequiredString(
+          lineId,
+          `paragraphs[${index}].lineIds[${lineIndex}]`,
+        ),
+      ),
+      blockIds: normalizeBlockIds(paragraph.blockIds, `paragraphs[${index}].blockIds`),
+    })),
   };
 }
 
