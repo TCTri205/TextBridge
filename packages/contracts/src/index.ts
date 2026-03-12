@@ -175,10 +175,25 @@ export const renderJobStatuses = ["PENDING", "RUNNING", "COMPLETED", "FAILED"] a
 export type RenderJobStatus = (typeof renderJobStatuses)[number];
 export const activeRenderJobStatuses = ["PENDING", "RUNNING"] as const;
 export type ActiveRenderJobStatus = (typeof activeRenderJobStatuses)[number];
+export const domainProfiles = ["UI", "MANGA"] as const;
+export type DomainProfile = (typeof domainProfiles)[number];
 
 export const stage2LayoutDomains = ["UI", "MANGA"] as const;
 export type Stage2LayoutDomain = (typeof stage2LayoutDomains)[number];
 export const STAGE2_LAYOUT_POLICY_VERSION = "layout-stage2-v1";
+
+export interface DeterministicManifest {
+  provider: string;
+  providerModelVersion: string;
+  providerPayloadVersion: string;
+  adapterVersion: string;
+  layoutPolicyVersion: string;
+  inpaintPolicyVersion: string;
+  renderPolicyVersion: string;
+  algoVersion: string;
+  domainProfile: DomainProfile;
+  runtimeFingerprint: string;
+}
 
 export interface Stage2ResolvedLine {
   lineId: string;
@@ -296,6 +311,13 @@ export class Stage2LayoutContractError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "Stage2LayoutContractError";
+  }
+}
+
+export class DeterministicManifestContractError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "DeterministicManifestContractError";
   }
 }
 
@@ -462,6 +484,31 @@ function normalizeStage2Domain(domain: string): Stage2LayoutDomain {
   return normalized as Stage2LayoutDomain;
 }
 
+function normalizeDeterministicRequiredString(value: string, fieldName: string): string {
+  if (typeof value !== "string") {
+    throw new DeterministicManifestContractError(`${fieldName} must be a string`);
+  }
+
+  const normalized = value.trim();
+  if (!normalized) {
+    throw new DeterministicManifestContractError(`${fieldName} must be non-empty`);
+  }
+  return normalized;
+}
+
+function normalizeDomainProfile(domainProfile: string): DomainProfile {
+  const normalized = normalizeDeterministicRequiredString(
+    domainProfile,
+    "domainProfile",
+  ).toUpperCase();
+  if (!domainProfiles.includes(normalized as DomainProfile)) {
+    throw new DeterministicManifestContractError(
+      `domainProfile must be one of ${domainProfiles.join(", ")}`,
+    );
+  }
+  return normalized as DomainProfile;
+}
+
 function normalizeBlockIds(values: string[], fieldName: string): string[] {
   if (!Array.isArray(values) || values.length === 0) {
     throw new Stage2LayoutContractError(`${fieldName} must contain at least one block id`);
@@ -527,6 +574,51 @@ export function createStage2LayoutSnapshot(input: Stage2LayoutSnapshot): Stage2L
       ),
       blockIds: normalizeBlockIds(paragraph.blockIds, `paragraphs[${index}].blockIds`),
     })),
+  };
+}
+
+export function createDeterministicManifest(input: DeterministicManifest): DeterministicManifest {
+  if (typeof input !== "object" || input == null) {
+    throw new DeterministicManifestContractError(
+      "input must be a DeterministicManifest",
+    );
+  }
+
+  return {
+    provider: normalizeDeterministicRequiredString(input.provider, "provider"),
+    providerModelVersion: normalizeDeterministicRequiredString(
+      input.providerModelVersion,
+      "providerModelVersion",
+    ),
+    providerPayloadVersion: normalizeDeterministicRequiredString(
+      input.providerPayloadVersion,
+      "providerPayloadVersion",
+    ),
+    adapterVersion: normalizeDeterministicRequiredString(
+      input.adapterVersion,
+      "adapterVersion",
+    ),
+    layoutPolicyVersion: normalizeDeterministicRequiredString(
+      input.layoutPolicyVersion,
+      "layoutPolicyVersion",
+    ),
+    inpaintPolicyVersion: normalizeDeterministicRequiredString(
+      input.inpaintPolicyVersion,
+      "inpaintPolicyVersion",
+    ),
+    renderPolicyVersion: normalizeDeterministicRequiredString(
+      input.renderPolicyVersion,
+      "renderPolicyVersion",
+    ),
+    algoVersion: normalizeDeterministicRequiredString(
+      input.algoVersion,
+      "algoVersion",
+    ),
+    domainProfile: normalizeDomainProfile(input.domainProfile),
+    runtimeFingerprint: normalizeDeterministicRequiredString(
+      input.runtimeFingerprint,
+      "runtimeFingerprint",
+    ),
   };
 }
 

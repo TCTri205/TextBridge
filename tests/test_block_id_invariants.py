@@ -1,8 +1,10 @@
 import copy
 import dataclasses
 import importlib.util
+import json
 import pathlib
 import random
+import subprocess
 import sys
 import unittest
 
@@ -25,10 +27,26 @@ class BlockIdInvariantTests(unittest.TestCase):
     def setUpClass(cls):
         cls.module = load_module(
             "block_id_invariants",
-            ROOT / "scripts" / "block_id_invariants.py",
+            ROOT / "services" / "worker-parse" / "src" / "textbridge_worker_parse" / "block_ids.py",
         )
 
-    def make_manifest(self, *, algo_version: str = "block-id-v1"):
+    def run_node(self, script: str) -> dict[str, object]:
+        completed = subprocess.run(
+            [
+                "node",
+                "--experimental-strip-types",
+                "--input-type=module",
+                "-e",
+                script,
+            ],
+            cwd=ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return json.loads(completed.stdout)
+
+    def make_manifest(self, *, algo_version: str = "block-id-v1", domain_profile: str = "ui"):
         return self.module.DeterministicManifest(
             provider="external-ocr",
             provider_model_version="ocr-2026-03",
@@ -38,7 +56,7 @@ class BlockIdInvariantTests(unittest.TestCase):
             inpaint_policy_version="inpaint-v1",
             render_policy_version="render-v1",
             algo_version=algo_version,
-            domain_profile="ui",
+            domain_profile=domain_profile,
             runtime_fingerprint="linux-x86_64:cpu-8gb:libhash-123",
         )
 
@@ -235,6 +253,64 @@ class BlockIdInvariantTests(unittest.TestCase):
                 [candidate, duplicate],
                 manifest=manifest,
             )
+
+    def test_manifest_rejects_unknown_domain_profile(self):
+        with self.assertRaises(self.module.DeterministicBlockIdError):
+            self.make_manifest(domain_profile="comic").identity_payload()
+
+    def test_contract_manifest_normalizes_whitespace_and_domain_profile(self):
+        payload = self.run_node(
+            """
+import { createDeterministicManifest } from "./packages/contracts/src/index.ts";
+
+const manifest = createDeterministicManifest({
+  provider: " external-ocr ",
+  providerModelVersion: " ocr-2026-03 ",
+  providerPayloadVersion: " 2026-03-01 ",
+  adapterVersion: " adapter-v1 ",
+  layoutPolicyVersion: " layout-v2 ",
+  inpaintPolicyVersion: " inpaint-v1 ",
+  renderPolicyVersion: " render-v1 ",
+  algoVersion: " block-id-v1 ",
+  domainProfile: " ui ",
+  runtimeFingerprint: " linux-x86_64:cpu-8gb:libhash-123 ",
+});
+
+console.log(JSON.stringify(manifest));
+""".strip()
+        )
+
+        self.assertEqual(payload["provider"], "external-ocr")
+        self.assertEqual(payload["domainProfile"], "UI")
+        self.assertEqual(payload["algoVersion"], "block-id-v1")
+
+    def test_contract_manifest_rejects_unknown_domain_profile(self):
+        payload = self.run_node(
+            """
+import { createDeterministicManifest } from "./packages/contracts/src/index.ts";
+
+try {
+  createDeterministicManifest({
+    provider: "external-ocr",
+    providerModelVersion: "ocr-2026-03",
+    providerPayloadVersion: "2026-03-01",
+    adapterVersion: "adapter-v1",
+    layoutPolicyVersion: "layout-v2",
+    inpaintPolicyVersion: "inpaint-v1",
+    renderPolicyVersion: "render-v1",
+    algoVersion: "block-id-v1",
+    domainProfile: "comic",
+    runtimeFingerprint: "linux-x86_64:cpu-8gb:libhash-123",
+  });
+  console.log(JSON.stringify({ ok: true }));
+} catch (error) {
+  console.log(JSON.stringify({ ok: false, message: error instanceof Error ? error.message : String(error) }));
+}
+""".strip()
+        )
+
+        self.assertFalse(payload["ok"])
+        self.assertIn("domainProfile", payload["message"])
 
 
 if __name__ == "__main__":
