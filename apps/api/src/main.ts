@@ -37,6 +37,22 @@ export {
 } from "./parse.ts";
 
 export {
+  buildBlocksEnvelope,
+  createBlocksGateway,
+  createInMemoryBlocksDocumentRepository,
+  type BlockType,
+  type BlocksDocumentRecord,
+  type BlocksDocumentRepository,
+  type BlocksErrorEnvelope,
+  type BlocksResponseEnvelope,
+  type CanonicalBlockRecord,
+  type GetBlocksDecision,
+  type GetBlocksRequest,
+  type LayoutAnchorRecord,
+  type LoadedPageRange,
+} from "./blocks.ts";
+
+export {
   assertPublicJobStatusResponseSafe,
   buildJobStatusEnvelope,
   buildJobStatusResponse,
@@ -209,4 +225,6 @@ export function bootstrapApi() {
     }),
   };
 }
+
+
 
