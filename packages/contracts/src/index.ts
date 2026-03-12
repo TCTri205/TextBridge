@@ -140,12 +140,30 @@ export interface ApiRequestLimitEvaluationInput {
   elapsed_seconds?: number | null;
 }
 
+export interface ApiCapacityLimitEvaluationInput {
+  request_id: string;
+  actor_id: string;
+  workspace_id: string;
+  endpoint: ApiRequestLimitEndpoint;
+  rate_limit_remaining?: number | null;
+  quota_remaining?: number | null;
+  retry_after_seconds?: number | null;
+}
+
 export interface ApiRequestLimitErrorResponse {
   error: {
     code:
       | "ERROR_PAYLOAD_TOO_LARGE"
       | "ERROR_PAGE_COUNT_LIMIT_EXCEEDED"
       | "ERROR_REQUEST_TIMEOUT";
+    message: string;
+    details: Record<string, number | string>;
+  };
+}
+
+export interface ApiCapacityLimitErrorResponse {
+  error: {
+    code: "ERROR_RATE_LIMIT_EXCEEDED" | "ERROR_QUOTA_EXCEEDED";
     message: string;
     details: Record<string, number | string>;
   };
@@ -162,6 +180,15 @@ export interface ApiRequestLimitDecision {
     | "ERROR_PAYLOAD_TOO_LARGE"
     | "ERROR_PAGE_COUNT_LIMIT_EXCEEDED"
     | "ERROR_REQUEST_TIMEOUT";
+}
+
+export interface ApiCapacityLimitDecision {
+  action: "allow" | "reject";
+  endpoint: ApiRequestLimitEndpoint;
+  status_code: 202 | 429;
+  audit_event: ApiAuditLogEvent;
+  reason?: "rate_limit_exceeded" | "quota_exceeded";
+  error_code?: "ERROR_RATE_LIMIT_EXCEEDED" | "ERROR_QUOTA_EXCEEDED";
 }
 
 export interface JobEnvelope {
@@ -868,6 +895,19 @@ function normalizeApiRequestLimitInt(
   return value;
 }
 
+function normalizeApiCapacityLimitInt(
+  value: number | null | undefined,
+  fieldName: string,
+): number | undefined {
+  if (value == null) {
+    return undefined;
+  }
+  if (!Number.isInteger(value) || value < 0) {
+    throw new ApiRequestLimitContractError(`${fieldName} must be a non-negative integer`);
+  }
+  return value;
+}
+
 function buildApiRequestLimitRejectDecision(input: {
   request_id: string;
   actor_id: string;
@@ -903,6 +943,36 @@ function buildApiRequestLimitRejectDecision(input: {
       limit_name: input.limit_name,
       observed_value: input.observed_value,
       limit_value: input.limit_value,
+    }),
+  };
+}
+
+function buildApiCapacityLimitRejectDecision(input: {
+  request_id: string;
+  actor_id: string;
+  workspace_id: string;
+  endpoint: ApiRequestLimitEndpoint;
+  status_code: 429;
+  reason: "rate_limit_exceeded" | "quota_exceeded";
+  error_code: "ERROR_RATE_LIMIT_EXCEEDED" | "ERROR_QUOTA_EXCEEDED";
+  retry_after_seconds?: number;
+}): ApiCapacityLimitDecision {
+  return {
+    action: "reject",
+    endpoint: input.endpoint,
+    status_code: input.status_code,
+    reason: input.reason,
+    error_code: input.error_code,
+    audit_event: createApiAuditLogEvent({
+      request_id: input.request_id,
+      actor_id: input.actor_id,
+      workspace_id: input.workspace_id,
+      endpoint: input.endpoint,
+      result_code: input.status_code,
+      decision: "reject",
+      reason: input.reason,
+      error_code: input.error_code,
+      retry_after_seconds: input.retry_after_seconds,
     }),
   };
 }
@@ -1077,6 +1147,64 @@ export function evaluateApiRequestLimits(
   };
 }
 
+export function evaluateApiCapacityLimits(
+  input: ApiCapacityLimitEvaluationInput,
+): ApiCapacityLimitDecision {
+  const endpoint = normalizeApiRequestLimitEndpoint(input.endpoint);
+  const requestId = normalizeRequiredString(input.request_id, "request_id");
+  const actorId = normalizeRequiredString(input.actor_id, "actor_id");
+  const workspaceId = normalizeRequiredString(input.workspace_id, "workspace_id");
+  const rateLimitRemaining = normalizeApiCapacityLimitInt(
+    input.rate_limit_remaining,
+    "rate_limit_remaining",
+  );
+  const quotaRemaining = normalizeApiCapacityLimitInt(input.quota_remaining, "quota_remaining");
+  const retryAfterSeconds = normalizeApiCapacityLimitInt(
+    input.retry_after_seconds,
+    "retry_after_seconds",
+  );
+
+  if (rateLimitRemaining == 0) {
+    return buildApiCapacityLimitRejectDecision({
+      request_id: requestId,
+      actor_id: actorId,
+      workspace_id: workspaceId,
+      endpoint,
+      status_code: 429,
+      reason: "rate_limit_exceeded",
+      error_code: "ERROR_RATE_LIMIT_EXCEEDED",
+      retry_after_seconds: retryAfterSeconds,
+    });
+  }
+
+  if (quotaRemaining == 0) {
+    return buildApiCapacityLimitRejectDecision({
+      request_id: requestId,
+      actor_id: actorId,
+      workspace_id: workspaceId,
+      endpoint,
+      status_code: 429,
+      reason: "quota_exceeded",
+      error_code: "ERROR_QUOTA_EXCEEDED",
+    });
+  }
+
+  return {
+    action: "allow",
+    endpoint,
+    status_code: 202,
+    audit_event: createApiAuditLogEvent({
+      request_id: requestId,
+      actor_id: actorId,
+      workspace_id: workspaceId,
+      endpoint,
+      result_code: 202,
+      decision: "allow",
+      reason: "capacity_available",
+    }),
+  };
+}
+
 export function buildApiRequestLimitErrorResponse(
   decision: ApiRequestLimitDecision,
 ): ApiRequestLimitErrorResponse {
@@ -1120,6 +1248,39 @@ export function buildApiRequestLimitErrorResponse(
         requestId: decision.audit_event.request_id,
         elapsedSeconds: decision.audit_event.observed_value ?? 0,
         timeoutBudgetSeconds: decision.audit_event.limit_value ?? 0,
+      },
+    },
+  };
+}
+
+export function buildApiCapacityLimitErrorResponse(
+  decision: ApiCapacityLimitDecision,
+): ApiCapacityLimitErrorResponse {
+  if (decision.action !== "reject" || !decision.reason || !decision.error_code) {
+    throw new ApiRequestLimitContractError("decision must be a reject result");
+  }
+
+  if (decision.reason === "rate_limit_exceeded") {
+    return {
+      error: {
+        code: "ERROR_RATE_LIMIT_EXCEEDED",
+        message: "Rate limit exceeded for this endpoint",
+        details: {
+          requestId: decision.audit_event.request_id,
+          ...(decision.audit_event.retry_after_seconds === undefined
+            ? {}
+            : { retryAfterSeconds: decision.audit_event.retry_after_seconds }),
+        },
+      },
+    };
+  }
+
+  return {
+    error: {
+      code: "ERROR_QUOTA_EXCEEDED",
+      message: "Workspace quota exceeded for this endpoint",
+      details: {
+        requestId: decision.audit_event.request_id,
       },
     },
   };

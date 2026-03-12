@@ -1,8 +1,11 @@
 import {
+  buildApiCapacityLimitErrorResponse,
   buildApiRequestLimitErrorResponse,
   createApiAuditLogEvent,
+  evaluateApiCapacityLimits,
   evaluateApiRequestLimits,
   type ApiAuditLogEvent,
+  type ApiCapacityLimitDecision,
   type ApiRequestLimitDecision,
   type RenderJobStatus,
 } from "../../../packages/contracts/src/index.ts";
@@ -280,11 +283,14 @@ function buildRejectEnvelope(options: {
 }
 
 function mapRequestLimitRejectDecision(
-  decision: ApiRequestLimitDecision,
+  decision: ApiRequestLimitDecision | ApiCapacityLimitDecision,
   requestId: string,
   executionProfile: RenderExecutionProfile,
 ): RenderSubmitDecision {
-  const envelope = buildApiRequestLimitErrorResponse(decision);
+  const envelope =
+    decision.error_code === "ERROR_RATE_LIMIT_EXCEEDED" || decision.error_code === "ERROR_QUOTA_EXCEEDED"
+      ? buildApiCapacityLimitErrorResponse(decision)
+      : buildApiRequestLimitErrorResponse(decision);
   return {
     action: "reject",
     status_code: decision.status_code,
@@ -352,56 +358,23 @@ export function createRenderSubmitGateway(deps: {
         return decision;
       }
 
-      if (rateLimitRemaining === 0) {
-        const auditEvent = deps.audit.emit(
-          createRenderAuditEvent({
-            request_id: requestId,
-            workspace_id: workspaceId,
-            actor_id: actorId,
-            result_code: 429,
-            reason: "rate_limit_exceeded",
-            error_code: "ERROR_RATE_LIMIT_EXCEEDED",
-            retry_after_seconds: retryAfterSeconds,
-          }),
+      const capacityDecision = evaluateApiCapacityLimits({
+        request_id: requestId,
+        actor_id: actorId,
+        workspace_id: workspaceId,
+        endpoint: RENDER_ENDPOINT,
+        rate_limit_remaining: rateLimitRemaining,
+        quota_remaining: quotaRemaining,
+        retry_after_seconds: retryAfterSeconds,
+      });
+      if (capacityDecision.action === "reject") {
+        const decision = mapRequestLimitRejectDecision(
+          capacityDecision,
+          requestId,
+          executionProfile,
         );
-        return {
-          action: "reject",
-          status_code: 429,
-          reason: "rate_limit_exceeded",
-          error_code: "ERROR_RATE_LIMIT_EXCEEDED",
-          audit_event: auditEvent,
-          execution_profile: executionProfile,
-          response: buildRejectEnvelope({
-            request_id: requestId,
-            error_code: "ERROR_RATE_LIMIT_EXCEEDED",
-            retry_after_seconds: retryAfterSeconds,
-          }),
-        };
-      }
-
-      if (quotaRemaining === 0) {
-        const auditEvent = deps.audit.emit(
-          createRenderAuditEvent({
-            request_id: requestId,
-            workspace_id: workspaceId,
-            actor_id: actorId,
-            result_code: 429,
-            reason: "quota_exceeded",
-            error_code: "ERROR_QUOTA_EXCEEDED",
-          }),
-        );
-        return {
-          action: "reject",
-          status_code: 429,
-          reason: "quota_exceeded",
-          error_code: "ERROR_QUOTA_EXCEEDED",
-          audit_event: auditEvent,
-          execution_profile: executionProfile,
-          response: buildRejectEnvelope({
-            request_id: requestId,
-            error_code: "ERROR_QUOTA_EXCEEDED",
-          }),
-        };
+        deps.audit.emit(decision.audit_event);
+        return decision;
       }
 
       const scopedJobs = deps.repository.listByIdempotencyScope({

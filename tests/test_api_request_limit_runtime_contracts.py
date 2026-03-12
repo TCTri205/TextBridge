@@ -55,6 +55,62 @@ console.log(JSON.stringify({ policies: listApiRequestLimitPolicies() }));
             },
         )
 
+    def test_capacity_limit_evaluator_rejects_with_canonical_contract_details(self):
+        payload = run_node(
+            """
+import {
+  buildApiCapacityLimitErrorResponse,
+  evaluateApiCapacityLimits,
+} from "./packages/contracts/src/index.ts";
+
+const rateLimit = evaluateApiCapacityLimits({
+  request_id: "req-rate",
+  actor_id: "actor-rate",
+  workspace_id: "ws-rate",
+  endpoint: "/v2/documents/parse",
+  rate_limit_remaining: 0,
+  retry_after_seconds: 12,
+});
+
+const quotaLimit = evaluateApiCapacityLimits({
+  request_id: "req-quota",
+  actor_id: "actor-quota",
+  workspace_id: "ws-quota",
+  endpoint: "/v2/render",
+  quota_remaining: 0,
+});
+
+console.log(JSON.stringify({
+  rateLimit,
+  rateEnvelope: buildApiCapacityLimitErrorResponse(rateLimit),
+  quotaLimit,
+  quotaEnvelope: buildApiCapacityLimitErrorResponse(quotaLimit),
+}));
+""".strip()
+        )
+
+        self.assertEqual(payload["rateLimit"]["status_code"], 429)
+        self.assertEqual(payload["rateLimit"]["error_code"], "ERROR_RATE_LIMIT_EXCEEDED")
+        self.assertEqual(payload["rateLimit"]["audit_event"]["retry_after_seconds"], 12)
+        self.assertEqual(
+            payload["rateEnvelope"]["error"]["details"],
+            {
+                "requestId": "req-rate",
+                "retryAfterSeconds": 12,
+            },
+        )
+
+        self.assertEqual(payload["quotaLimit"]["status_code"], 429)
+        self.assertEqual(payload["quotaLimit"]["error_code"], "ERROR_QUOTA_EXCEEDED")
+        self.assertEqual(
+            payload["quotaEnvelope"]["error"],
+            {
+                "code": "ERROR_QUOTA_EXCEEDED",
+                "message": "Workspace quota exceeded for this endpoint",
+                "details": {"requestId": "req-quota"},
+            },
+        )
+
     def test_request_limit_evaluator_rejects_with_canonical_contract_details(self):
         payload = run_node(
             """

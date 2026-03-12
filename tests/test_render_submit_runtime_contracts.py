@@ -160,6 +160,42 @@ console.log(JSON.stringify({ rateLimited, payloadLimited, exportAccepted, audits
         self.assertEqual(payload["exportAccepted"]["execution_profile"]["artifact_type"], "stage4-render")
         self.assertEqual(len(payload["audits"]), 3)
 
+    def test_gateway_uses_canonical_quota_contract(self):
+        payload = run_node(
+            """
+import {
+  createInMemoryRenderAuditSink,
+  createInMemoryRenderJobRepository,
+  createRenderSubmitGateway,
+} from "./apps/api/src/render.ts";
+
+const repository = createInMemoryRenderJobRepository();
+const audit = createInMemoryRenderAuditSink();
+const gateway = createRenderSubmitGateway({ repository, audit });
+
+const quotaLimited = gateway.submit({
+  workspace_id: "ws-quota",
+  document_id: "doc-quota",
+  actor_id: "actor-quota",
+  request_id: "req-quota",
+  idempotency_key_hash: "idem-quota",
+  request_hash: "hash-quota",
+  quota_remaining: 0,
+});
+
+console.log(JSON.stringify({ quotaLimited, audits: audit.events }));
+""".strip()
+        )
+
+        self.assertEqual(payload["quotaLimited"]["status_code"], 429)
+        self.assertEqual(payload["quotaLimited"]["error_code"], "ERROR_QUOTA_EXCEEDED")
+        self.assertEqual(payload["quotaLimited"]["response"]["error"], {
+            "code": "ERROR_QUOTA_EXCEEDED",
+            "message": "Workspace quota exceeded for this endpoint",
+            "details": {"requestId": "req-quota"},
+        })
+        self.assertEqual(payload["audits"][0]["reason"], "quota_exceeded")
+
     def test_api_bootstrap_exports_render_submit_gateway(self):
         api_text = API_MAIN_PATH.read_text(encoding="utf-8")
 

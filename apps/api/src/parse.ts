@@ -1,8 +1,11 @@
 import {
+  buildApiCapacityLimitErrorResponse,
   buildApiRequestLimitErrorResponse,
   createApiAuditLogEvent,
+  evaluateApiCapacityLimits,
   evaluateApiRequestLimits,
   type ApiAuditLogEvent,
+  type ApiCapacityLimitDecision,
   type ApiRequestLimitDecision,
 } from "../../../packages/contracts/src/index.ts";
 
@@ -223,7 +226,12 @@ function createRejectEnvelope(options: {
   return envelope;
 }
 
-function mapLimitDecisionToEnvelope(decision: ApiRequestLimitDecision): ParseErrorEnvelope {
+function mapLimitDecisionToEnvelope(
+  decision: ApiRequestLimitDecision | ApiCapacityLimitDecision,
+): ParseErrorEnvelope {
+  if (decision.error_code === "ERROR_RATE_LIMIT_EXCEEDED" || decision.error_code === "ERROR_QUOTA_EXCEEDED") {
+    return buildApiCapacityLimitErrorResponse(decision);
+  }
   return buildApiRequestLimitErrorResponse(decision);
 }
 
@@ -388,30 +396,27 @@ export function createParseEndpointOrchestrator(deps: {
         return decision;
       }
 
-      if (rateLimitRemaining === 0) {
+      const capacityDecision = evaluateApiCapacityLimits({
+        request_id: requestId,
+        actor_id: actorId,
+        workspace_id: workspaceId,
+        endpoint: PARSE_ENDPOINT,
+        rate_limit_remaining: rateLimitRemaining,
+        quota_remaining: quotaRemaining,
+        retry_after_seconds: retryAfterSeconds,
+      });
+      if (capacityDecision.action === "reject") {
         const decision = rejectDecision({
           request_id: requestId,
           workspace_id: workspaceId,
           actor_id: actorId,
-          status_code: 429,
-          reason: "rate_limit_exceeded",
-          error_code: "ERROR_RATE_LIMIT_EXCEEDED",
-          retry_after_seconds: retryAfterSeconds,
+          status_code: capacityDecision.status_code,
+          reason: capacityDecision.reason,
+          error_code: capacityDecision.error_code,
+          retry_after_seconds: capacityDecision.audit_event.retry_after_seconds,
           document: existing,
-        });
-        deps.audit.emit(decision.audit_event);
-        return decision;
-      }
-
-      if (quotaRemaining === 0) {
-        const decision = rejectDecision({
-          request_id: requestId,
-          workspace_id: workspaceId,
-          actor_id: actorId,
-          status_code: 429,
-          reason: "quota_exceeded",
-          error_code: "ERROR_QUOTA_EXCEEDED",
-          document: existing,
+          audit_event: capacityDecision.audit_event,
+          response: mapLimitDecisionToEnvelope(capacityDecision),
         });
         deps.audit.emit(decision.audit_event);
         return decision;
