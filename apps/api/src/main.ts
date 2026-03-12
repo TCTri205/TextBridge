@@ -49,6 +49,16 @@ export {
   type JobStatusRepository,
 } from "./jobs.ts";
 export {
+  createInMemoryLayoutDocumentRepository,
+  createLayoutPatchGateway,
+  type LayoutDocumentRecord,
+  type LayoutDocumentRepository,
+  type LayoutPatchAcceptedEnvelope,
+  type LayoutPatchConflictEnvelope,
+  type LayoutPatchDecision,
+  type LayoutPatchRequest,
+} from "./layout.ts";
+export {
   createInMemoryRenderAuditSink,
   createInMemoryRenderJobRepository,
   createRenderSubmitGateway,
@@ -199,3 +209,4 @@ export function bootstrapApi() {
     }),
   };
 }
+
