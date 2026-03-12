@@ -33,7 +33,16 @@ class WebEditorSafetyShellTests(unittest.TestCase):
         self.assertIn('window.addEventListener("beforeunload"', ui_text)
         self.assertIn("hasUnsavedChanges", ui_text)
         self.assertIn("Retry-After", ui_text)
+        self.assertIn("renderActionState", ui_text)
+        self.assertIn("deriveRenderActionState", ui_text)
+        self.assertIn("deriveNextJobPollDelayMs", ui_text)
+        self.assertIn("blocked_by_active_job", ui_text)
         self.assertIn("Simulate Snapshot Conflict", ui_text)
+        self.assertIn("Simulate Active Job Conflict", ui_text)
+        self.assertIn("Submit Render", ui_text)
+        self.assertIn("Follow Active Job", ui_text)
+        self.assertIn("Toggle Background Polling", ui_text)
+        self.assertIn('document.addEventListener("visibilitychange"', ui_text)
         self.assertIn("loadedPageRange", ui_text)
         self.assertIn("Toggle Degraded Mode", ui_text)
 
@@ -66,3 +75,4 @@ class WebEditorSafetyShellTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

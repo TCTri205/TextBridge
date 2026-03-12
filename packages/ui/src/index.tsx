@@ -136,6 +136,12 @@ export function derivePrefetchBehavior(
 
 type SaveStatus = "idle" | "debouncing" | "saving" | "saved" | "conflict" | "error";
 type JobStatus = "PENDING" | "RUNNING" | "COMPLETED" | "FAILED";
+type SnapshotStatus = "DRAFT" | "LOCKED" | "ARCHIVED";
+type RenderActionState =
+  | "enabled"
+  | "blocked_by_validator"
+  | "blocked_by_lock"
+  | "blocked_by_active_job";
 type UserMode = "EDITOR" | "OPERATOR";
 
 type OperatorSurface = {
@@ -277,14 +283,123 @@ function selectEditableCanvasBlock(
   return editableAnchorIds.includes(blockId) ? blockId : null;
 }
 
-function derivePollDelayLabel(jobStatus: JobStatus, retryAfterSeconds: number | null): string {
-  if (jobStatus === "COMPLETED" || jobStatus === "FAILED") {
-    return "Polling paused";
+const PENDING_POLL_DELAY_MS = 2500;
+const RUNNING_POLL_DELAY_MS = 1200;
+const BACKGROUND_POLL_MULTIPLIER = 3;
+
+function deriveRenderActionState(
+  isMappingValid: boolean,
+  snapshotStatus: SnapshotStatus,
+  jobStatus: JobStatus | null,
+): RenderActionState {
+  if (!isMappingValid) {
+    return "blocked_by_validator";
   }
-  if (retryAfterSeconds !== null) {
-    return `Server backpressure: poll again in ${retryAfterSeconds}s`;
+  if (snapshotStatus === "LOCKED" || snapshotStatus === "ARCHIVED") {
+    return "blocked_by_lock";
   }
-  return jobStatus === "PENDING" ? "Local poll cadence: 2.5s" : "Local poll cadence: 1.2s";
+  if (jobStatus === "PENDING" || jobStatus === "RUNNING") {
+    return "blocked_by_active_job";
+  }
+  return "enabled";
+}
+
+function deriveNextJobPollDelayMs(options: {
+  jobStatus: JobStatus;
+  retryAfterSeconds: number | null;
+  isBackgroundTab: boolean;
+}): number | null {
+  if (options.jobStatus === "COMPLETED" || options.jobStatus === "FAILED") {
+    return null;
+  }
+  if (options.retryAfterSeconds !== null) {
+    return options.retryAfterSeconds * 1000;
+  }
+
+  const baseDelay =
+    options.jobStatus === "PENDING" ? PENDING_POLL_DELAY_MS : RUNNING_POLL_DELAY_MS;
+  return options.isBackgroundTab ? baseDelay * BACKGROUND_POLL_MULTIPLIER : baseDelay;
+}
+
+function describeRenderActionState(
+  renderActionState: RenderActionState,
+  activeJobId: string | null,
+): string {
+  if (renderActionState === "blocked_by_validator") {
+    return "Render blocked until mapping preflight passes.";
+  }
+  if (renderActionState === "blocked_by_lock") {
+    return "Render blocked because the current snapshot is immutable.";
+  }
+  if (renderActionState === "blocked_by_active_job") {
+    return activeJobId === null
+      ? "Render blocked by an active job."
+      : `Render blocked by active job ${activeJobId}.`;
+  }
+  return "Render CTA ready.";
+}
+
+function formatPollDelayLabel(options: {
+  jobStatus: JobStatus | null;
+  retryAfterSeconds: number | null;
+  isBackgroundTab: boolean;
+}): string {
+  if (options.jobStatus === null) {
+    return "Polling idle until a render job is active.";
+  }
+
+  const nextPollDelayMs = deriveNextJobPollDelayMs({
+    jobStatus: options.jobStatus,
+    retryAfterSeconds: options.retryAfterSeconds,
+    isBackgroundTab: options.isBackgroundTab,
+  });
+
+  if (nextPollDelayMs === null) {
+    return `Polling paused: ${options.jobStatus} is terminal.`;
+  }
+
+  if (options.retryAfterSeconds !== null) {
+    return `Server backpressure: next poll in ${nextPollDelayMs} ms.`;
+  }
+
+  const cadenceLabel = options.jobStatus === "PENDING" ? "Pending cadence" : "Running cadence";
+  const modeLabel = options.isBackgroundTab ? "background" : "foreground";
+  return `${cadenceLabel}: ${nextPollDelayMs} ms (${modeLabel}).`;
+}
+
+function applyRenderSubmitResult(options: {
+  currentJobId: string | null;
+  currentJobStatus: JobStatus | null;
+  responseCode: "ERROR_RENDER_ALREADY_IN_PROGRESS" | null;
+  acceptedJobId?: string;
+  errorDetails?: {
+    activeJobId: string;
+    activeJobStatus: "PENDING" | "RUNNING";
+  };
+}): {
+  activeJobId: string;
+  jobStatus: "PENDING" | "RUNNING";
+  renderActionState: "blocked_by_active_job";
+  followExistingJob: boolean;
+} {
+  if (options.responseCode === null) {
+    return {
+      activeJobId: options.acceptedJobId ?? "job-pending",
+      jobStatus: "PENDING",
+      renderActionState: "blocked_by_active_job",
+      followExistingJob: false,
+    };
+  }
+
+  const activeJobId = options.errorDetails?.activeJobId ?? "job-existing";
+  const activeJobStatus = options.errorDetails?.activeJobStatus ?? "RUNNING";
+  return {
+    activeJobId,
+    jobStatus: activeJobStatus,
+    renderActionState: "blocked_by_active_job",
+    followExistingJob:
+      options.currentJobId !== activeJobId || options.currentJobStatus !== activeJobStatus,
+  };
 }
 
 function deriveBannerMessage(
@@ -550,7 +665,14 @@ export function EditorSafetyShell() {
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [isNetworkDegraded, setIsNetworkDegraded] = useState(false);
   const [retryAfterSeconds, setRetryAfterSeconds] = useState<number | null>(null);
-  const [jobStatus, setJobStatus] = useState<JobStatus>("RUNNING");
+  const [jobStatus, setJobStatus] = useState<JobStatus | null>(null);
+  const [activeJobId, setActiveJobId] = useState<string | null>(null);
+  const [snapshotStatus, setSnapshotStatus] = useState<SnapshotStatus>("DRAFT");
+  const [isMappingValid, setIsMappingValid] = useState(true);
+  const [followExistingJob, setFollowExistingJob] = useState(false);
+  const [documentHidden, setDocumentHidden] = useState(false);
+  const [simulateBackgroundTab, setSimulateBackgroundTab] = useState(false);
+  const [jobSequence, setJobSequence] = useState(1);
 
   useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -565,21 +687,100 @@ export function EditorSafetyShell() {
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [hasUnsavedChanges]);
 
+  useEffect(() => {
+    const syncVisibility = () => setDocumentHidden(document.visibilityState === "hidden");
+
+    syncVisibility();
+    document.addEventListener("visibilitychange", syncVisibility);
+    return () => document.removeEventListener("visibilitychange", syncVisibility);
+  }, []);
+
+  const isBackgroundTab = documentHidden || simulateBackgroundTab;
   const bannerMessage = useMemo(
     () => deriveBannerMessage(saveStatus, hasUnsavedChanges, isNetworkDegraded),
     [hasUnsavedChanges, isNetworkDegraded, saveStatus],
   );
-  const pollDelayLabel = useMemo(
-    () => derivePollDelayLabel(jobStatus, retryAfterSeconds),
-    [jobStatus, retryAfterSeconds],
+  const renderActionState = useMemo(
+    () => deriveRenderActionState(isMappingValid, snapshotStatus, jobStatus),
+    [isMappingValid, jobStatus, snapshotStatus],
   );
+  const renderActionSummary = useMemo(
+    () => describeRenderActionState(renderActionState, activeJobId),
+    [activeJobId, renderActionState],
+  );
+  const pollDelayLabel = useMemo(
+    () =>
+      formatPollDelayLabel({
+        jobStatus,
+        retryAfterSeconds,
+        isBackgroundTab,
+      }),
+    [isBackgroundTab, jobStatus, retryAfterSeconds],
+  );
+  const nextPollDelayMs = useMemo(
+    () =>
+      jobStatus === null
+        ? null
+        : deriveNextJobPollDelayMs({
+            jobStatus,
+            retryAfterSeconds,
+            isBackgroundTab,
+          }),
+    [isBackgroundTab, jobStatus, retryAfterSeconds],
+  );
+
+  const canSubmitRender = renderActionState === "enabled";
+  const canFollowActiveJob =
+    renderActionState === "blocked_by_active_job" && activeJobId !== null;
+
+  const handleRenderAccepted = () => {
+    const acceptedJobId = `job-render-${jobSequence}`;
+    const result = applyRenderSubmitResult({
+      currentJobId: activeJobId,
+      currentJobStatus: jobStatus,
+      responseCode: null,
+      acceptedJobId,
+    });
+
+    setJobSequence((value) => value + 1);
+    setActiveJobId(result.activeJobId);
+    setJobStatus(result.jobStatus);
+    setFollowExistingJob(result.followExistingJob);
+  };
+
+  const handleActiveJobConflict = () => {
+    const result = applyRenderSubmitResult({
+      currentJobId: activeJobId,
+      currentJobStatus: jobStatus,
+      responseCode: "ERROR_RENDER_ALREADY_IN_PROGRESS",
+      errorDetails: {
+        activeJobId: "job-existing",
+        activeJobStatus: "RUNNING",
+      },
+    });
+
+    setActiveJobId(result.activeJobId);
+    setJobStatus(result.jobStatus);
+    setFollowExistingJob(true);
+  };
+
+  const updateJobStatus = (nextJobStatus: JobStatus) => {
+    setJobStatus(nextJobStatus);
+    if (nextJobStatus === "COMPLETED" || nextJobStatus === "FAILED") {
+      setFollowExistingJob(false);
+      return;
+    }
+    setFollowExistingJob(activeJobId !== null);
+  };
 
   return (
     <section>
       <h2>Editor Safety Shell</h2>
       <p>{bannerMessage}</p>
       <p aria-live="polite">{pollDelayLabel}</p>
-      <p>{`saveStatus=${saveStatus}; hasUnsavedChanges=${String(hasUnsavedChanges)}; network=${isNetworkDegraded ? "degraded" : "healthy"}`}</p>
+      <p>{renderActionSummary}</p>
+      <p>{`saveStatus=${saveStatus}; hasUnsavedChanges=${String(hasUnsavedChanges)}; network=${isNetworkDegraded ? "degraded" : "healthy"}; renderActionState=${renderActionState}; background=${String(isBackgroundTab)}`}</p>
+      <p>{`activeJobId=${activeJobId ?? "none"}; jobStatus=${jobStatus ?? "idle"}; followExistingJob=${String(followExistingJob)}; nextPollDelayMs=${nextPollDelayMs ?? "paused"}`}</p>
       <textarea
         aria-label="Local draft"
         aria-describedby="editor-safety-status"
@@ -630,16 +831,54 @@ export function EditorSafetyShell() {
         >
           Toggle Retry-After Hint
         </button>
+        <button type="button" onClick={() => setSimulateBackgroundTab((value) => !value)}>
+          Toggle Background Polling
+        </button>
       </div>
       <div>
-        <button type="button" onClick={() => setJobStatus("PENDING")}>
+        <button type="button" onClick={() => setIsMappingValid(true)}>
+          Mapping Ready
+        </button>
+        <button type="button" onClick={() => setIsMappingValid(false)}>
+          Mapping Invalid
+        </button>
+        <button type="button" onClick={() => setSnapshotStatus("DRAFT")}>
+          Snapshot Draft
+        </button>
+        <button type="button" onClick={() => setSnapshotStatus("LOCKED")}>
+          Snapshot Locked
+        </button>
+        <button type="button" onClick={() => setSnapshotStatus("ARCHIVED")}>
+          Snapshot Archived
+        </button>
+      </div>
+      <div>
+        <button type="button" disabled={!canSubmitRender} onClick={handleRenderAccepted}>
+          Submit Render
+        </button>
+        <button
+          type="button"
+          disabled={!canFollowActiveJob}
+          onClick={() => setFollowExistingJob(true)}
+        >
+          Follow Active Job
+        </button>
+        <button type="button" onClick={handleActiveJobConflict}>
+          Simulate Active Job Conflict
+        </button>
+      </div>
+      <div>
+        <button type="button" onClick={() => updateJobStatus("PENDING")}>
           Job Pending
         </button>
-        <button type="button" onClick={() => setJobStatus("RUNNING")}>
+        <button type="button" onClick={() => updateJobStatus("RUNNING")}>
           Job Running
         </button>
-        <button type="button" onClick={() => setJobStatus("COMPLETED")}>
+        <button type="button" onClick={() => updateJobStatus("COMPLETED")}>
           Job Completed
+        </button>
+        <button type="button" onClick={() => updateJobStatus("FAILED")}>
+          Job Failed
         </button>
       </div>
     </section>
@@ -746,3 +985,4 @@ export function LargeDocumentVirtualizationShell() {
     </section>
   );
 }
+
