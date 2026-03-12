@@ -125,5 +125,62 @@ class RenderRecoveryRuntimeContractTests(unittest.TestCase):
         self.assertTrue(latest.job.document_reconciled)
 
 
+    def test_terminal_write_rejects_stale_completion_after_reclaim(self):
+        claimed = self.module.claim_render_job(
+            self.module.RenderLeaseTrackedJob(job_id="job-terminal-stale"),
+            worker_lease_token="lease-a",
+            now=100,
+            lease_ttl_sec=5,
+        ).job
+        reclaimed = self.module.reclaim_render_job(
+            claimed,
+            worker_lease_token="lease-b",
+            now=120,
+            lease_ttl_sec=30,
+        ).job
+
+        decision = self.module.write_render_terminal_state(
+            reclaimed,
+            worker_lease_token="lease-a",
+            claim_version=1,
+            terminal_status="COMPLETED",
+            now=121,
+            result_url="s3://rendered/out-stale.png",
+        )
+
+        self.assertFalse(decision.accepted)
+        self.assertEqual(decision.reason_code, "stale_owner_rejected")
+        self.assertEqual(decision.job.status, "RUNNING")
+
+    def test_terminal_write_accepts_latest_owner_and_clears_lease(self):
+        claimed = self.module.claim_render_job(
+            self.module.RenderLeaseTrackedJob(job_id="job-terminal-fresh"),
+            worker_lease_token="lease-a",
+            now=100,
+            lease_ttl_sec=5,
+        ).job
+        reclaimed = self.module.reclaim_render_job(
+            claimed,
+            worker_lease_token="lease-b",
+            now=120,
+            lease_ttl_sec=30,
+        ).job
+
+        decision = self.module.write_render_terminal_state(
+            reclaimed,
+            worker_lease_token="lease-b",
+            claim_version=2,
+            terminal_status="COMPLETED",
+            now=125,
+            result_url="s3://rendered/out-fresh.png",
+        )
+
+        self.assertTrue(decision.accepted)
+        self.assertEqual(decision.action, "write_terminal")
+        self.assertEqual(decision.job.status, "COMPLETED")
+        self.assertEqual(decision.job.result_url, "s3://rendered/out-fresh.png")
+        self.assertEqual(decision.job.terminal_written_at, 125)
+        self.assertIsNone(decision.job.lease_expires_at)
+
 if __name__ == "__main__":
     unittest.main()

@@ -280,6 +280,58 @@ def request_render_job_abort(
     return RenderLeaseDecision(action="request_abort", job=aborted, accepted=True)
 
 
+def write_render_terminal_state(
+    job: RenderLeaseTrackedJob,
+    *,
+    worker_lease_token: str,
+    claim_version: int,
+    terminal_status: Literal["COMPLETED", "FAILED"],
+    now: int,
+    result_url: str | None = None,
+    error_code: str | None = None,
+) -> RenderLeaseDecision:
+    _assert_valid_render_job_status(job.status)
+    worker_lease_token = _require_non_empty(worker_lease_token, "worker_lease_token")
+    claim_version = _require_non_negative_int(claim_version, "claim_version")
+    now = _require_non_negative_int(now, "now")
+    if result_url is not None:
+        result_url = _require_non_empty(result_url, "result_url")
+    if error_code is not None:
+        error_code = _require_non_empty(error_code, "error_code")
+    if job.status != "RUNNING":
+        return _reject_lease_decision(job, reason_code="job_not_running")
+    if job.terminal_written_at is not None or job.status in TERMINAL_JOB_STATUSES:
+        return _reject_lease_decision(job, reason_code="terminal_state_already_written")
+    conflict = _build_lease_conflict(
+        job,
+        worker_lease_token=worker_lease_token,
+        claim_version=claim_version,
+    )
+    if conflict is not None:
+        return _reject_lease_decision(
+            job,
+            reason_code="stale_owner_rejected",
+            conflict=conflict,
+        )
+    terminal = RenderLeaseTrackedJob(
+        job_id=job.job_id,
+        status=terminal_status,
+        lease_expires_at=None,
+        last_heartbeat_at=now,
+        worker_lease_token=job.worker_lease_token,
+        claim_version=job.claim_version,
+        terminal_written_at=now,
+        last_claimed_at=job.last_claimed_at,
+        result_url=result_url,
+        error_code=error_code,
+        abort_requested_at=job.abort_requested_at,
+        abort_reason=job.abort_reason,
+        cleanup_released_at=job.cleanup_released_at,
+        snapshot_reconciled=job.snapshot_reconciled,
+        document_reconciled=job.document_reconciled,
+    )
+    return RenderLeaseDecision(action="write_terminal", job=terminal, accepted=True)
+
 def reconcile_render_recovery_failure(
     job: RenderLeaseTrackedJob,
     *,
@@ -479,3 +531,4 @@ def evaluate_retry_decision(
 def main() -> int:
     bootstrap_render_worker()
     return 0
+
