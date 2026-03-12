@@ -67,8 +67,11 @@ export {
 export {
   createInMemoryWebhookDeliveryRepository,
   createWebhookDeliveryGateway,
+  type WebhookCallbackRequest,
+  type WebhookCompletedCallbackRequest,
   type WebhookDeliveryGateway,
   type WebhookDeliveryRepository,
+  type WebhookFailedCallbackRequest,
 } from "./webhooks.ts";
 
 export interface ApiAuditEmitter {
@@ -196,4 +199,3 @@ export function bootstrapApi() {
     }),
   };
 }
-

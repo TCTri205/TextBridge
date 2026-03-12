@@ -10,6 +10,40 @@ export interface WebhookDeliveryRepository {
   save(delivery: WebhookDeliveryRecord): WebhookDeliveryRecord;
 }
 
+export interface WebhookCompletedPayload {
+  jobId: string;
+  snapshotId: string;
+  status: "COMPLETED";
+  resultUrl: string;
+  warnings?: Array<Record<string, unknown>>;
+}
+
+export interface WebhookFailedPayload {
+  jobId: string;
+  snapshotId: string;
+  status: "FAILED";
+  warnings?: Array<Record<string, unknown>>;
+  error: Record<string, unknown>;
+}
+
+export interface WebhookCompletedCallbackRequest {
+  eventType: "RENDER.COMPLETED";
+  deliveryId: string;
+  attemptNo: number;
+  payload: WebhookCompletedPayload;
+}
+
+export interface WebhookFailedCallbackRequest {
+  eventType: "RENDER.FAILED";
+  deliveryId: string;
+  attemptNo: number;
+  payload: WebhookFailedPayload;
+}
+
+export type WebhookCallbackRequest =
+  | WebhookCompletedCallbackRequest
+  | WebhookFailedCallbackRequest;
+
 export interface WebhookDeliveryGateway {
   scheduleDelivery(input: {
     delivery_id: string;
@@ -18,6 +52,13 @@ export interface WebhookDeliveryGateway {
     render_status: string;
     max_attempts?: number;
   }): WebhookDeliveryRecord;
+  buildCallbackRequest(input: {
+    delivery_id: string;
+    snapshot_id: string;
+    result_url?: string | null;
+    warnings?: Array<Record<string, unknown>> | null;
+    error?: Record<string, unknown> | null;
+  }): WebhookCallbackRequest;
   recordAttempt(input: {
     delivery_id: string;
     attempted_at: string;
@@ -42,6 +83,40 @@ function requireNonEmpty(value: string, fieldName: string): string {
     throw new WebhookDeliveryGatewayError(`${fieldName} must be non-empty`);
   }
   return normalized;
+}
+
+function requirePositiveInt(value: number, fieldName: string): number {
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new WebhookDeliveryGatewayError(`${fieldName} must be a positive integer`);
+  }
+  return value;
+}
+
+function normalizeOptionalWarnings(
+  value: Array<Record<string, unknown>> | null | undefined,
+): Array<Record<string, unknown>> | undefined {
+  if (value == null) {
+    return undefined;
+  }
+  if (!Array.isArray(value)) {
+    throw new WebhookDeliveryGatewayError("warnings must be a list");
+  }
+  return value.map((item, index) => {
+    if (typeof item !== "object" || item == null || Array.isArray(item)) {
+      throw new WebhookDeliveryGatewayError(`warnings[${index}] must be an object`);
+    }
+    return { ...item };
+  });
+}
+
+function normalizeRequiredRecord(
+  value: Record<string, unknown> | null | undefined,
+  fieldName: string,
+): Record<string, unknown> {
+  if (typeof value !== "object" || value == null || Array.isArray(value)) {
+    throw new WebhookDeliveryGatewayError(`${fieldName} must be an object`);
+  }
+  return { ...value };
 }
 
 export function createInMemoryWebhookDeliveryRepository(
@@ -72,6 +147,50 @@ export function createWebhookDeliveryGateway(deps: {
     scheduleDelivery(input) {
       const delivery = buildWebhookDelivery(input);
       return deps.repository.save(delivery);
+    },
+    buildCallbackRequest(input) {
+      const deliveryId = requireNonEmpty(input.delivery_id, "delivery_id");
+      const delivery = deps.repository.getByDeliveryId(deliveryId);
+      if (!delivery) {
+        throw new WebhookDeliveryGatewayError(`Unknown delivery_id '${deliveryId}'`);
+      }
+      if (delivery.status === "DELIVERED" || delivery.status === "DEAD_LETTER") {
+        throw new WebhookDeliveryGatewayError(
+          `Cannot build callback for terminal delivery status ${delivery.status}`,
+        );
+      }
+
+      const warnings = normalizeOptionalWarnings(input.warnings);
+      const basePayload = {
+        jobId: requireNonEmpty(delivery.job_id, "job_id"),
+        snapshotId: requireNonEmpty(input.snapshot_id, "snapshot_id"),
+        ...(warnings === undefined ? {} : { warnings }),
+      };
+      const attemptNo = requirePositiveInt(delivery.attempt_count + 1, "attempt_no");
+
+      if (delivery.event_type === "RENDER.COMPLETED") {
+        return {
+          eventType: "RENDER.COMPLETED",
+          deliveryId,
+          attemptNo,
+          payload: {
+            ...basePayload,
+            status: "COMPLETED",
+            resultUrl: requireNonEmpty(input.result_url ?? "", "result_url"),
+          },
+        };
+      }
+
+      return {
+        eventType: "RENDER.FAILED",
+        deliveryId,
+        attemptNo,
+        payload: {
+          ...basePayload,
+          status: "FAILED",
+          error: normalizeRequiredRecord(input.error, "error"),
+        },
+      };
     },
     recordAttempt(input) {
       const deliveryId = requireNonEmpty(input.delivery_id, "delivery_id");
