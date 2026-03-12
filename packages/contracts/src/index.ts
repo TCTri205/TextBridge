@@ -169,6 +169,35 @@ export interface ApiCapacityLimitErrorResponse {
   };
 }
 
+
+export interface ContentPolicySignal {
+  detected_class: string;
+  confidence: number;
+  source_ref?: string;
+}
+
+export interface ContentPolicyDecision {
+  action: "allow" | "reject";
+  status_code: 202 | 403;
+  reason: "content_policy_clear" | "content_policy_violation";
+  error_code?: "ERROR_CONTENT_POLICY_VIOLATION";
+  violating_class?: string;
+  confidence?: number;
+  policy_version: string;
+}
+
+export interface ContentPolicyErrorResponse {
+  error: {
+    code: "ERROR_CONTENT_POLICY_VIOLATION";
+    message: string;
+    details: {
+      requestId: string;
+      detectedClass: string;
+      confidence: number;
+    };
+  };
+}
+
 export interface ApiRequestLimitDecision {
   action: "allow" | "reject";
   endpoint: ApiRequestLimitEndpoint;
@@ -324,6 +353,14 @@ export class ApiRequestLimitContractError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "ApiRequestLimitContractError";
+  }
+}
+
+
+export class ContentPolicyContractError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ContentPolicyContractError";
   }
 }
 
@@ -872,6 +909,47 @@ const API_REQUEST_LIMIT_POLICIES: Record<ApiRequestLimitEndpoint, ApiRequestLimi
   },
 };
 
+export const CONTENT_POLICY_VERSION = "content-policy-v1";
+export const CONTENT_POLICY_ERROR_CODE = "ERROR_CONTENT_POLICY_VIOLATION";
+export const CONTENT_POLICY_ERROR_MESSAGE = "Processing blocked by content policy";
+
+const PROHIBITED_CONTENT_CLASSES = [
+  "BANK_STATEMENT",
+  "DRIVING_LICENSE",
+  "ID_DOCUMENT",
+  "INVOICE",
+  "LEGAL_DOCUMENT",
+  "PASSPORT",
+  "RECEIPT",
+] as const;
+
+const PROHIBITED_CONTENT_CLASS_ALIASES: Record<string, (typeof PROHIBITED_CONTENT_CLASSES)[number]> = {
+  BANK_STATEMENT: "BANK_STATEMENT",
+  BANK_STATEMENTS: "BANK_STATEMENT",
+  DRIVER_LICENSE: "DRIVING_LICENSE",
+  DRIVER_LICENCE: "DRIVING_LICENSE",
+  DRIVING_LICENSE: "DRIVING_LICENSE",
+  ID: "ID_DOCUMENT",
+  ID_CARD: "ID_DOCUMENT",
+  ID_DOCUMENT: "ID_DOCUMENT",
+  IDENTITY_DOCUMENT: "ID_DOCUMENT",
+  INVOICE: "INVOICE",
+  LEGAL_DOCUMENT: "LEGAL_DOCUMENT",
+  PASSPORT: "PASSPORT",
+  RECEIPT: "RECEIPT",
+};
+
+const BLOCKED_PUBLIC_CONTENT_POLICY_KEY_FRAGMENTS = [
+  "provider",
+  "runtime",
+  "rawpayload",
+  "rawtext",
+  "source",
+  "manifest",
+  "policyversion",
+  "internal",
+] as const;
+
 function normalizeApiRequestLimitEndpoint(endpoint: string): ApiRequestLimitEndpoint {
   const normalized = normalizeRequiredString(endpoint, "endpoint");
   if (!apiRequestLimitEndpoints.includes(normalized as ApiRequestLimitEndpoint)) {
@@ -983,6 +1061,61 @@ export function getApiRequestLimitPolicy(endpoint: ApiRequestLimitEndpoint): Api
 
 export function listApiRequestLimitPolicies(): ApiRequestLimitPolicy[] {
   return apiRequestLimitEndpoints.map((endpoint) => getApiRequestLimitPolicy(endpoint));
+}
+
+
+function normalizeContentPolicyRequiredString(value: string, fieldName: string): string {
+  if (typeof value !== "string") {
+    throw new ContentPolicyContractError(`${fieldName} must be a string`);
+  }
+  const normalized = value.trim();
+  if (!normalized) {
+    throw new ContentPolicyContractError(`${fieldName} must be non-empty`);
+  }
+  return normalized;
+}
+
+function normalizeContentPolicyProbability(value: number, fieldName: string): number {
+  if (!Number.isFinite(value)) {
+    throw new ContentPolicyContractError(`${fieldName} must be numeric`);
+  }
+  const probability = Number(value.toFixed(6));
+  if (probability < 0 || probability > 1) {
+    throw new ContentPolicyContractError(`${fieldName} must be within [0, 1]`);
+  }
+  return probability;
+}
+
+function normalizeDetectedClass(value: string): string {
+  const normalized = normalizeContentPolicyRequiredString(value, "detected_class")
+    .toUpperCase()
+    .replaceAll("-", "_")
+    .replaceAll(" ", "_");
+  return PROHIBITED_CONTENT_CLASS_ALIASES[normalized] ?? normalized;
+}
+
+function normalizeContentPolicySourceRef(value: string | undefined): string {
+  return normalizeContentPolicyRequiredString(value ?? "policy-signal", "source_ref");
+}
+
+function sortContentPolicySignals(signals: readonly ContentPolicySignal[]): ContentPolicySignal[] {
+  return [...signals].sort((left, right) => {
+    const leftClass = normalizeDetectedClass(left.detected_class);
+    const rightClass = normalizeDetectedClass(right.detected_class);
+    const confidenceDelta =
+      normalizeContentPolicyProbability(right.confidence, "confidence") -
+      normalizeContentPolicyProbability(left.confidence, "confidence");
+    if (confidenceDelta !== 0) {
+      return confidenceDelta;
+    }
+    const classDelta = leftClass.localeCompare(rightClass);
+    if (classDelta !== 0) {
+      return classDelta;
+    }
+    return normalizeContentPolicySourceRef(left.source_ref).localeCompare(
+      normalizeContentPolicySourceRef(right.source_ref),
+    );
+  });
 }
 
 export function createApiAuditLogEvent(
@@ -1284,6 +1417,106 @@ export function buildApiCapacityLimitErrorResponse(
       },
     },
   };
+}
+
+export function evaluateContentPolicy(input: {
+  signals: readonly ContentPolicySignal[];
+  policy_version?: string;
+}): ContentPolicyDecision {
+  const policyVersion = normalizeContentPolicyRequiredString(
+    input.policy_version ?? CONTENT_POLICY_VERSION,
+    "policy_version",
+  );
+
+  for (const signal of sortContentPolicySignals(input.signals)) {
+    const detectedClass = normalizeDetectedClass(signal.detected_class);
+    const confidence = normalizeContentPolicyProbability(signal.confidence, "confidence");
+    normalizeContentPolicySourceRef(signal.source_ref);
+
+    if (PROHIBITED_CONTENT_CLASSES.includes(detectedClass as (typeof PROHIBITED_CONTENT_CLASSES)[number])) {
+      return {
+        action: "reject",
+        status_code: 403,
+        reason: "content_policy_violation",
+        error_code: CONTENT_POLICY_ERROR_CODE,
+        violating_class: detectedClass,
+        confidence,
+        policy_version: policyVersion,
+      };
+    }
+  }
+
+  return {
+    action: "allow",
+    status_code: 202,
+    reason: "content_policy_clear",
+    policy_version: policyVersion,
+  };
+}
+
+export function assertPublicContentPolicyErrorSafe(payload: Record<string, unknown>): void {
+  const walk = (value: unknown, path: string) => {
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => walk(item, `${path}[${index}]`));
+      return;
+    }
+    if (value == null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+      return;
+    }
+    if (typeof value !== "object") {
+      throw new ContentPolicyContractError(
+        `${path} contains unsupported value type ${typeof value}`,
+      );
+    }
+
+    for (const [key, nested] of Object.entries(value)) {
+      const normalizedKey = key.replaceAll("_", "").replaceAll("-", "").toLowerCase();
+      if (
+        BLOCKED_PUBLIC_CONTENT_POLICY_KEY_FRAGMENTS.some((fragment) =>
+          normalizedKey.includes(fragment),
+        )
+      ) {
+        throw new ContentPolicyContractError(
+          `${path}.${key} is internal-only and must not be public`,
+        );
+      }
+      walk(nested, `${path}.${key}`);
+    }
+  };
+
+  if (payload == null || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new ContentPolicyContractError("payload must be an object");
+  }
+  walk(payload, "payload");
+}
+
+export function buildContentPolicyErrorResponse(input: {
+  decision: ContentPolicyDecision;
+  request_id: string;
+}): ContentPolicyErrorResponse {
+  const requestId = normalizeContentPolicyRequiredString(input.request_id, "request_id");
+  if (
+    input.decision.action !== "reject" ||
+    input.decision.error_code !== CONTENT_POLICY_ERROR_CODE ||
+    input.decision.violating_class == null ||
+    input.decision.confidence == null
+  ) {
+    throw new ContentPolicyContractError("decision must be a reject result");
+  }
+
+  const envelope: ContentPolicyErrorResponse = {
+    error: {
+      code: CONTENT_POLICY_ERROR_CODE,
+      message: CONTENT_POLICY_ERROR_MESSAGE,
+      details: {
+        requestId,
+        detectedClass: input.decision.violating_class,
+        confidence: input.decision.confidence,
+      },
+    },
+  };
+  assertPublicContentPolicyErrorSafe(envelope as unknown as Record<string, unknown>);
+  return envelope;
 }
 
 export function evaluateWebhookRequest(options: {

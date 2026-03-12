@@ -1,9 +1,27 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import importlib.util
 import json
 from pathlib import Path
 from statistics import median
+import sys
+
+try:
+    from .content_policy import ContentPolicyVerifier, create_content_policy_verifier
+except ImportError:  # pragma: no cover - fallback for direct file loading in tests
+    _CONTENT_POLICY_PATH = Path(__file__).with_name("content_policy.py")
+    _CONTENT_POLICY_SPEC = importlib.util.spec_from_file_location(
+        "textbridge_worker_parse.content_policy",
+        _CONTENT_POLICY_PATH,
+    )
+    if _CONTENT_POLICY_SPEC is None or _CONTENT_POLICY_SPEC.loader is None:
+        raise
+    _CONTENT_POLICY_MODULE = importlib.util.module_from_spec(_CONTENT_POLICY_SPEC)
+    sys.modules.setdefault("textbridge_worker_parse.content_policy", _CONTENT_POLICY_MODULE)
+    _CONTENT_POLICY_SPEC.loader.exec_module(_CONTENT_POLICY_MODULE)
+    ContentPolicyVerifier = _CONTENT_POLICY_MODULE.ContentPolicyVerifier
+    create_content_policy_verifier = _CONTENT_POLICY_MODULE.create_content_policy_verifier
 
 
 CANONICAL_RUNTIME_PROFILE_PATH = (
@@ -152,6 +170,10 @@ class _LineDraft:
     left: float
     right: float
     engine_reading_order: int | None
+
+
+def create_parse_content_policy_verifier() -> ContentPolicyVerifier:
+    return create_content_policy_verifier()
 
 
 def bootstrap_parse_worker() -> ParseJob:
