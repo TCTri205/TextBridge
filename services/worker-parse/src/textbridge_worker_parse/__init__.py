@@ -29,6 +29,18 @@ from .provider_adapter import (
     ProviderAdapterInvariantError,
     normalize_provider_adapter_payload,
 )
+from .traceability import (
+    AdapterEventRecord,
+    ExtractionIngestionRecord,
+    InMemoryTraceabilityStore,
+    ProviderPayloadPointer,
+    TraceabilityInvariantError,
+    assert_failure_has_event_trail,
+    build_trace_log_line,
+    create_adapter_event,
+    create_extraction_ingestion,
+    sanitize_event_details,
+)
 
 __all__ = [
     "AdapterRuntimeProfile",
@@ -47,11 +59,21 @@ __all__ = [
     "NormalizedChunk",
     "NormalizedPage",
     "NormalizedProviderPayload",
+    "AdapterEventRecord",
+    "ExtractionIngestionRecord",
+    "InMemoryTraceabilityStore",
     "ProviderAdapterInvariantError",
+    "ProviderPayloadPointer",
+    "TraceabilityInvariantError",
     "assert_public_policy_error_safe",
+    "assert_failure_has_event_trail",
+    "build_trace_log_line",
     "build_content_policy_error_envelope",
+    "create_adapter_event",
     "create_content_policy_verifier",
+    "create_extraction_ingestion",
     "evaluate_content_policy",
     "generate_block_identities",
     "normalize_provider_adapter_payload",
+    "sanitize_event_details",
 ]
