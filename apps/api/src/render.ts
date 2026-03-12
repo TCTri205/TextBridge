@@ -208,6 +208,29 @@ function isActiveRenderStatus(status: RenderJobStatus): boolean {
   return ACTIVE_RENDER_JOB_STATUSES.has(status);
 }
 
+function assertDocumentHasSingleActiveJob(
+  jobs: Iterable<RenderJobRecord>,
+  nextJob: RenderJobRecord,
+): void {
+  if (!isActiveRenderStatus(nextJob.status)) {
+    return;
+  }
+  for (const job of jobs) {
+    if (job.job_id === nextJob.job_id) {
+      continue;
+    }
+    if (job.document_id !== nextJob.document_id) {
+      continue;
+    }
+    if (!isActiveRenderStatus(job.status)) {
+      continue;
+    }
+    throw new RenderSubmitContractError(
+      `single active render job invariant violated: ${JSON.stringify([[nextJob.document_id, 2]])}`,
+    );
+  }
+}
+
 function assertNoDuplicateActiveJobs(jobs: RenderJobRecord[]): void {
   const counts = new Map<string, number>();
   for (const job of jobs) {
@@ -545,6 +568,7 @@ export function createInMemoryRenderJobRepository(seed: RenderJobRecord[] = []):
       if (!ACTIVE_RENDER_JOB_STATUSES.has(normalized.status) && !TERMINAL_RENDER_JOB_STATUSES.has(normalized.status)) {
         throw new RenderSubmitContractError(`Unknown render status '${normalized.status}'`);
       }
+      assertDocumentHasSingleActiveJob(jobs.values(), normalized);
       jobs.set(normalized.job_id, normalized);
       return { ...normalized };
     },

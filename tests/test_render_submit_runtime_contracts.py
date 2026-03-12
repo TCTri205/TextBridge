@@ -160,6 +160,59 @@ console.log(JSON.stringify({ rateLimited, payloadLimited, exportAccepted, audits
         self.assertEqual(payload["exportAccepted"]["execution_profile"]["artifact_type"], "stage4-render")
         self.assertEqual(len(payload["audits"]), 3)
 
+    def test_repository_rejects_second_active_row_for_same_document(self):
+        payload = run_node(
+            """
+import {
+  RenderSubmitContractError,
+  createInMemoryRenderJobRepository,
+} from "./apps/api/src/render.ts";
+
+const repository = createInMemoryRenderJobRepository([
+  {
+    job_id: "job-1",
+    workspace_id: "ws-1",
+    document_id: "doc-1",
+    endpoint: "/v2/render",
+    actor_id: "actor-1",
+    idempotency_key_hash: "idem-1",
+    request_hash: "hash-1",
+    status: "PENDING",
+    delivery_mode: "preview",
+  },
+]);
+
+let error = null;
+try {
+  repository.save({
+    job_id: "job-2",
+    workspace_id: "ws-2",
+    document_id: "doc-1",
+    endpoint: "/v2/render",
+    actor_id: "actor-2",
+    idempotency_key_hash: "idem-2",
+    request_hash: "hash-2",
+    status: "RUNNING",
+    delivery_mode: "export",
+  });
+} catch (caught) {
+  error = {
+    name: caught instanceof Error ? caught.name : typeof caught,
+    message: caught instanceof Error ? caught.message : String(caught),
+    isContractError: caught instanceof RenderSubmitContractError,
+  };
+}
+
+console.log(JSON.stringify({ error, jobs: repository.listByDocumentId("doc-1") }));
+""".strip()
+        )
+
+        self.assertEqual(payload["error"]["name"], "RenderSubmitContractError")
+        self.assertTrue(payload["error"]["isContractError"])
+        self.assertIn("single active render job invariant violated", payload["error"]["message"])
+        self.assertEqual(len(payload["jobs"]), 1)
+        self.assertEqual(payload["jobs"][0]["job_id"], "job-1")
+
     def test_gateway_uses_canonical_quota_contract(self):
         payload = run_node(
             """
