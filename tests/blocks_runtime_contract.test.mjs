@@ -73,6 +73,7 @@ test("runtime GET /blocks returns canonical payload and window metadata", () => 
     document_id: "doc-001",
     workspace_id: "ws-001",
     actor_id: "actor-001",
+    authenticated: true,
     page_start: 0,
     page_end: 2,
     page_size: 2,
@@ -135,6 +136,7 @@ test("runtime GET /blocks defaults to the first page when only page_size is set"
     document_id: "doc-001",
     workspace_id: "ws-001",
     actor_id: "actor-001",
+    authenticated: true,
     page_size: 1,
   });
 
@@ -154,6 +156,7 @@ test("runtime GET /blocks rejects out-of-scope access", () => {
     document_id: "doc-001",
     workspace_id: "ws-999",
     actor_id: "actor-001",
+    authenticated: true,
   });
 
   assert.equal(decision.action, "reject");
@@ -164,6 +167,31 @@ test("runtime GET /blocks rejects out-of-scope access", () => {
       message: "Document access is outside caller scope",
       details: {
         requestId: "req-forbidden",
+        documentId: "doc-001",
+      },
+    },
+  });
+});
+
+test("runtime GET /blocks rejects unauthenticated access before document lookup", () => {
+  const { gateway } = createGateway();
+
+  const decision = gateway.getBlocks({
+    request_id: "req-auth",
+    document_id: "doc-001",
+    workspace_id: "ws-001",
+    actor_id: "actor-001",
+    authenticated: false,
+  });
+
+  assert.equal(decision.action, "reject");
+  assert.equal(decision.status_code, 401);
+  assert.deepEqual(decision.response, {
+    error: {
+      code: "ERROR_AUTH_REQUIRED",
+      message: "Authentication is required for GET /blocks",
+      details: {
+        requestId: "req-auth",
         documentId: "doc-001",
       },
     },

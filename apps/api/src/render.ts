@@ -40,6 +40,8 @@ export interface RenderJobRecord {
 export interface RenderSubmitErrorEnvelope {
   error: {
     code:
+      | "ERROR_AUTH_REQUIRED"
+      | "ERROR_FORBIDDEN_SCOPE"
       | "ERROR_IDEMPOTENCY_CONFLICT"
       | "ERROR_RENDER_ALREADY_IN_PROGRESS"
       | "ERROR_RATE_LIMIT_EXCEEDED"
@@ -66,10 +68,12 @@ export interface RenderSubmitAcceptedEnvelope {
 
 export interface RenderSubmitDecision {
   action: "create" | "reuse" | "reject";
-  status_code: 200 | 202 | 409 | 429 | 413 | 422 | 408;
+  status_code: 200 | 202 | 401 | 403 | 409 | 429 | 413 | 422 | 408;
   reason:
     | "render_accepted"
     | "render_reused"
+    | "unauthenticated"
+    | "forbidden_scope"
     | "idempotency_conflict"
     | "render_already_in_progress"
     | "rate_limit_exceeded"
@@ -88,6 +92,7 @@ export interface RenderSubmitRequest {
   workspace_id: string;
   document_id: string;
   actor_id: string;
+  authenticated: boolean;
   request_id: string;
   idempotency_key_hash: string;
   request_hash: string;
@@ -287,6 +292,8 @@ function buildRejectEnvelope(options: {
   }
 
   const messageByCode: Record<RenderSubmitErrorEnvelope["error"]["code"], string> = {
+    ERROR_AUTH_REQUIRED: "Authentication is required for this endpoint",
+    ERROR_FORBIDDEN_SCOPE: "Document access is outside caller scope",
     ERROR_IDEMPOTENCY_CONFLICT: "Idempotency key is already bound to a different render request",
     ERROR_RENDER_ALREADY_IN_PROGRESS: "A render job is already active for this document",
     ERROR_RATE_LIMIT_EXCEEDED: "Rate limit exceeded for this endpoint",
@@ -348,6 +355,30 @@ export function createRenderSubmitGateway(deps: {
       const idempotencyKeyHash = requireNonEmpty(input.idempotency_key_hash, "idempotency_key_hash");
       const requestHash = requireNonEmpty(input.request_hash, "request_hash");
       const executionProfile = resolveRenderExecutionProfile(input.delivery_mode);
+      if (!input.authenticated) {
+        const auditEvent = deps.audit.emit(
+          createRenderAuditEvent({
+            request_id: requestId,
+            workspace_id: workspaceId,
+            actor_id: actorId,
+            result_code: 401,
+            reason: "unauthenticated",
+            error_code: "ERROR_AUTH_REQUIRED",
+          }),
+        );
+        return {
+          action: "reject",
+          status_code: 401,
+          reason: "unauthenticated",
+          error_code: "ERROR_AUTH_REQUIRED",
+          audit_event: auditEvent,
+          execution_profile: executionProfile,
+          response: buildRejectEnvelope({
+            request_id: requestId,
+            error_code: "ERROR_AUTH_REQUIRED",
+          }),
+        };
+      }
 
       const rateLimitRemaining = normalizeOptionalNonNegativeInt(
         input.rate_limit_remaining,
@@ -408,6 +439,37 @@ export function createRenderSubmitGateway(deps: {
       });
       const documentJobs = deps.repository.listByDocumentId(documentId);
       assertNoDuplicateActiveJobs(documentJobs);
+      const foreignScopeJob = documentJobs.find(
+        (job) => job.workspace_id !== workspaceId || job.actor_id !== actorId,
+      );
+      if (foreignScopeJob) {
+        const auditEvent = deps.audit.emit(
+          createRenderAuditEvent({
+            request_id: requestId,
+            workspace_id: workspaceId,
+            actor_id: actorId,
+            result_code: 403,
+            reason: "forbidden_scope",
+            error_code: "ERROR_FORBIDDEN_SCOPE",
+          }),
+        );
+        return {
+          action: "reject",
+          status_code: 403,
+          reason: "forbidden_scope",
+          job: foreignScopeJob,
+          error_code: "ERROR_FORBIDDEN_SCOPE",
+          audit_event: auditEvent,
+          execution_profile: executionProfile,
+          response: buildRejectEnvelope({
+            request_id: requestId,
+            error_code: "ERROR_FORBIDDEN_SCOPE",
+            details: {
+              documentId,
+            },
+          }),
+        };
+      }
 
       if (scopedJobs.length > 0) {
         const existingJob = scopedJobs[0];

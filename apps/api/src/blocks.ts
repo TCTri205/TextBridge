@@ -87,7 +87,7 @@ export interface BlocksResponseEnvelope {
 
 export interface BlocksErrorEnvelope {
   error: {
-    code: "ERROR_DOCUMENT_NOT_FOUND" | "ERROR_FORBIDDEN_SCOPE";
+    code: "ERROR_AUTH_REQUIRED" | "ERROR_DOCUMENT_NOT_FOUND" | "ERROR_FORBIDDEN_SCOPE";
     message: string;
     details: {
       requestId: string;
@@ -101,6 +101,7 @@ export interface GetBlocksRequest {
   document_id: string;
   workspace_id: string;
   actor_id: string;
+  authenticated: boolean;
   page_start?: number | null;
   page_end?: number | null;
   page_size?: number | null;
@@ -108,8 +109,8 @@ export interface GetBlocksRequest {
 
 export interface GetBlocksDecision {
   action: "accept" | "reject";
-  status_code: 200 | 403 | 404;
-  reason: "blocks_retrieved" | "document_not_found" | "forbidden_scope";
+  status_code: 200 | 401 | 403 | 404;
+  reason: "blocks_retrieved" | "unauthenticated" | "document_not_found" | "forbidden_scope";
   document?: BlocksDocumentRecord;
   response: BlocksResponseEnvelope | BlocksErrorEnvelope;
 }
@@ -469,6 +470,19 @@ export function createBlocksGateway(deps: { repository: BlocksDocumentRepository
       const documentId = requireNonEmpty(input.document_id, "document_id");
       const workspaceId = requireNonEmpty(input.workspace_id, "workspace_id");
       const actorId = requireNonEmpty(input.actor_id, "actor_id");
+      if (!input.authenticated) {
+        return {
+          action: "reject",
+          status_code: 401,
+          reason: "unauthenticated",
+          response: buildErrorEnvelope({
+            code: "ERROR_AUTH_REQUIRED",
+            request_id: requestId,
+            document_id: documentId,
+            message: "Authentication is required for GET /blocks",
+          }),
+        };
+      }
       const document = deps.repository.getByDocumentId(documentId);
 
       if (!document) {

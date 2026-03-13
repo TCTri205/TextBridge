@@ -21,6 +21,7 @@ export interface LayoutPatchRequest {
   document_id: string;
   workspace_id: string;
   actor_id: string;
+  authenticated: boolean;
   base_snapshot_id: string;
   markdown: string;
   persist_as_snapshot: boolean;
@@ -55,12 +56,23 @@ export interface LayoutPatchConflictEnvelope {
   };
 }
 
+export interface LayoutPatchAuthErrorEnvelope {
+  error: {
+    code: "ERROR_AUTH_REQUIRED" | "ERROR_FORBIDDEN_SCOPE";
+    message: string;
+    details: {
+      requestId: string;
+      documentId: string;
+    };
+  };
+}
+
 export interface LayoutPatchDecision {
   action: "accept" | "reject";
-  status_code: 200 | 409;
-  reason: "layout_patch_applied" | "snapshot_conflict";
+  status_code: 200 | 401 | 403 | 409;
+  reason: "layout_patch_applied" | "unauthenticated" | "forbidden_scope" | "snapshot_conflict";
   document?: LayoutDocumentRecord;
-  response: LayoutPatchAcceptedEnvelope | LayoutPatchConflictEnvelope;
+  response: LayoutPatchAcceptedEnvelope | LayoutPatchConflictEnvelope | LayoutPatchAuthErrorEnvelope;
 }
 
 export interface LayoutDocumentRepository {
@@ -151,6 +163,24 @@ function buildConflictEnvelope(input: {
   };
 }
 
+function buildAuthErrorEnvelope(input: {
+  request_id: string;
+  document_id: string;
+  code: "ERROR_AUTH_REQUIRED" | "ERROR_FORBIDDEN_SCOPE";
+  message: string;
+}): LayoutPatchAuthErrorEnvelope {
+  return {
+    error: {
+      code: input.code,
+      message: input.message,
+      details: {
+        requestId: requireNonEmpty(input.request_id, "request_id"),
+        documentId: requireNonEmpty(input.document_id, "document_id"),
+      },
+    },
+  };
+}
+
 export function createInMemoryLayoutDocumentRepository(
   seed: LayoutDocumentRecord[] = [],
 ): LayoutDocumentRepository {
@@ -186,15 +216,36 @@ export function createLayoutPatchGateway(deps: {
       const actorId = requireNonEmpty(input.actor_id, "actor_id");
       const baseSnapshotId = requireNonEmpty(input.base_snapshot_id, "base_snapshot_id");
       const markdown = requireNonEmpty(input.markdown, "markdown");
+      if (!input.authenticated) {
+        return {
+          action: "reject",
+          status_code: 401,
+          reason: "unauthenticated",
+          response: buildAuthErrorEnvelope({
+            request_id: requestId,
+            document_id: documentId,
+            code: "ERROR_AUTH_REQUIRED",
+            message: "Authentication is required for PATCH /layout",
+          }),
+        };
+      }
       const currentDocument = deps.repository.getCurrentByDocumentId(documentId);
       if (!currentDocument) {
         throw new LayoutPatchContractError(`document '${documentId}' was not found`);
       }
-      if (currentDocument.workspace_id !== workspaceId) {
-        throw new LayoutPatchContractError("workspace_id does not match the current document");
-      }
-      if (currentDocument.actor_id !== actorId) {
-        throw new LayoutPatchContractError("actor_id does not match the current document owner");
+      if (currentDocument.workspace_id !== workspaceId || currentDocument.actor_id !== actorId) {
+        return {
+          action: "reject",
+          status_code: 403,
+          reason: "forbidden_scope",
+          document: currentDocument,
+          response: buildAuthErrorEnvelope({
+            request_id: requestId,
+            document_id: documentId,
+            code: "ERROR_FORBIDDEN_SCOPE",
+            message: "Document access is outside caller scope",
+          }),
+        };
       }
 
       const decision = evaluateLayoutPatch({

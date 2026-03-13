@@ -34,6 +34,7 @@ test("runtime layout patch rejects stale base snapshot without overwriting the s
     document_id: "doc-001",
     workspace_id: "ws-001",
     actor_id: "actor-001",
+    authenticated: true,
     base_snapshot_id: "snap-old",
     markdown: "[Local draft]{#block_001}",
     persist_as_snapshot: true,
@@ -73,6 +74,7 @@ test("runtime layout patch creates a new draft snapshot when base snapshot match
     document_id: "doc-001",
     workspace_id: "ws-001",
     actor_id: "actor-001",
+    authenticated: true,
     base_snapshot_id: "snap-current",
     markdown: "[Updated draft]{#block_001}",
     persist_as_snapshot: true,
@@ -97,3 +99,56 @@ test("runtime layout patch creates a new draft snapshot when base snapshot match
   });
 });
 
+
+
+test("runtime layout patch rejects unauthenticated and forbidden scope requests", () => {
+  const { gateway } = createGateway();
+
+  const unauthenticated = gateway.patch({
+    request_id: "req-auth",
+    document_id: "doc-001",
+    workspace_id: "ws-001",
+    actor_id: "actor-001",
+    authenticated: false,
+    base_snapshot_id: "snap-current",
+    markdown: "[Updated draft]{#block_001}",
+    persist_as_snapshot: true,
+  });
+
+  assert.equal(unauthenticated.action, "reject");
+  assert.equal(unauthenticated.status_code, 401);
+  assert.deepEqual(unauthenticated.response, {
+    error: {
+      code: "ERROR_AUTH_REQUIRED",
+      message: "Authentication is required for PATCH /layout",
+      details: {
+        requestId: "req-auth",
+        documentId: "doc-001",
+      },
+    },
+  });
+
+  const forbidden = gateway.patch({
+    request_id: "req-forbidden",
+    document_id: "doc-001",
+    workspace_id: "ws-999",
+    actor_id: "actor-001",
+    authenticated: true,
+    base_snapshot_id: "snap-current",
+    markdown: "[Updated draft]{#block_001}",
+    persist_as_snapshot: true,
+  });
+
+  assert.equal(forbidden.action, "reject");
+  assert.equal(forbidden.status_code, 403);
+  assert.deepEqual(forbidden.response, {
+    error: {
+      code: "ERROR_FORBIDDEN_SCOPE",
+      message: "Document access is outside caller scope",
+      details: {
+        requestId: "req-forbidden",
+        documentId: "doc-001",
+      },
+    },
+  });
+});

@@ -43,6 +43,7 @@ const created = gateway.submit({
   workspace_id: "ws-1",
   document_id: "doc-1",
   actor_id: "actor-1",
+  authenticated: true,
   request_id: "req-1",
   idempotency_key_hash: "idem-1",
   request_hash: "hash-1",
@@ -52,6 +53,7 @@ const reused = gateway.submit({
   workspace_id: "ws-1",
   document_id: "doc-1",
   actor_id: "actor-1",
+  authenticated: true,
   request_id: "req-2",
   idempotency_key_hash: "idem-1",
   request_hash: "hash-1",
@@ -61,6 +63,7 @@ const conflict = gateway.submit({
   workspace_id: "ws-1",
   document_id: "doc-1",
   actor_id: "actor-1",
+  authenticated: true,
   request_id: "req-3",
   idempotency_key_hash: "idem-1",
   request_hash: "hash-2",
@@ -70,6 +73,7 @@ const activeGuard = gateway.submit({
   workspace_id: "ws-2",
   document_id: "doc-1",
   actor_id: "actor-2",
+  authenticated: true,
   request_id: "req-4",
   idempotency_key_hash: "idem-2",
   request_hash: "hash-3",
@@ -93,8 +97,9 @@ console.log(JSON.stringify({ created, reused, conflict, activeGuard, audits: aud
         self.assertEqual(payload["conflict"]["status_code"], 409)
 
         self.assertEqual(payload["activeGuard"]["action"], "reject")
-        self.assertEqual(payload["activeGuard"]["error_code"], "ERROR_RENDER_ALREADY_IN_PROGRESS")
-        self.assertEqual(payload["activeGuard"]["response"]["error"]["details"]["activeJobId"], payload["created"]["job"]["job_id"])
+        self.assertEqual(payload["activeGuard"]["error_code"], "ERROR_FORBIDDEN_SCOPE")
+        self.assertEqual(payload["activeGuard"]["status_code"], 403)
+        self.assertNotIn("activeJobId", payload["activeGuard"]["response"]["error"]["details"])
         self.assertEqual(payload["activeGuard"]["response"]["error"]["details"]["documentId"], "doc-1")
         self.assertEqual(len(payload["audits"]), 4)
 
@@ -115,6 +120,7 @@ const rateLimited = gateway.submit({
   workspace_id: "ws-rate",
   document_id: "doc-rate",
   actor_id: "actor-rate",
+  authenticated: true,
   request_id: "req-rate",
   idempotency_key_hash: "idem-rate",
   request_hash: "hash-rate",
@@ -126,6 +132,7 @@ const payloadLimited = gateway.submit({
   workspace_id: "ws-size",
   document_id: "doc-size",
   actor_id: "actor-size",
+  authenticated: true,
   request_id: "req-size",
   idempotency_key_hash: "idem-size",
   request_hash: "hash-size",
@@ -136,6 +143,7 @@ const exportAccepted = gateway.submit({
   workspace_id: "ws-export",
   document_id: "doc-export",
   actor_id: "actor-export",
+  authenticated: true,
   request_id: "req-export",
   idempotency_key_hash: "idem-export",
   request_hash: "hash-export",
@@ -230,6 +238,7 @@ const quotaLimited = gateway.submit({
   workspace_id: "ws-quota",
   document_id: "doc-quota",
   actor_id: "actor-quota",
+  authenticated: true,
   request_id: "req-quota",
   idempotency_key_hash: "idem-quota",
   request_hash: "hash-quota",
@@ -248,6 +257,38 @@ console.log(JSON.stringify({ quotaLimited, audits: audit.events }));
             "details": {"requestId": "req-quota"},
         })
         self.assertEqual(payload["audits"][0]["reason"], "quota_exceeded")
+
+    def test_gateway_rejects_unauthenticated_render_requests(self):
+        payload = run_node(
+            """
+import {
+  createInMemoryRenderAuditSink,
+  createInMemoryRenderJobRepository,
+  createRenderSubmitGateway,
+} from "./apps/api/src/render.ts";
+
+const repository = createInMemoryRenderJobRepository();
+const audit = createInMemoryRenderAuditSink();
+const gateway = createRenderSubmitGateway({ repository, audit });
+
+const decision = gateway.submit({
+  workspace_id: "ws-auth",
+  document_id: "doc-auth",
+  actor_id: "actor-auth",
+  authenticated: false,
+  request_id: "req-auth",
+  idempotency_key_hash: "idem-auth",
+  request_hash: "hash-auth",
+});
+
+console.log(JSON.stringify({ decision, audits: audit.events }));
+""".strip()
+        )
+
+        self.assertEqual(payload["decision"]["status_code"], 401)
+        self.assertEqual(payload["decision"]["error_code"], "ERROR_AUTH_REQUIRED")
+        self.assertEqual(payload["decision"]["response"]["error"]["details"], {"requestId": "req-auth"})
+        self.assertEqual(payload["audits"][0]["reason"], "unauthenticated")
 
     def test_api_bootstrap_exports_render_submit_gateway(self):
         api_text = API_MAIN_PATH.read_text(encoding="utf-8")
