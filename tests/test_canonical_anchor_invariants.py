@@ -22,7 +22,7 @@ class CanonicalAnchorInvariantTests(unittest.TestCase):
     def setUpClass(cls):
         cls.module = load_module(
             "canonical_anchor_invariants",
-            ROOT / "scripts" / "canonical_anchor_invariants.py",
+            ROOT / "services" / "worker-parse" / "src" / "textbridge_worker_parse" / "anchor_invariants.py",
         )
 
     def make_blocks(self):
