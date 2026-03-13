@@ -44,6 +44,38 @@ class RenderJob:
 
 
 FailureKind = Literal["validation_error", "transient_failure", "adapter_failure", "near_oom"]
+RenderDeliveryMode = Literal["preview", "export"]
+SEMANTIC_DIFF_FIELDS = (
+    "mapping_digest",
+    "fallback_decision",
+    "warning_codes",
+    "error_code",
+    "manifest_fingerprint",
+)
+
+
+@dataclass(frozen=True)
+class RenderExecutionProfile:
+    delivery_mode: RenderDeliveryMode
+    quality_mode: Literal["balanced", "high"]
+    artifact_type: Literal["stage4-preview", "stage4-render"]
+    optimization_goal: Literal["latency_first", "quality_first"]
+    allow_budget_pressure_degrade: bool
+
+
+@dataclass(frozen=True)
+class RenderSemanticContract:
+    mapping_digest: str
+    fallback_decision: str
+    warning_codes: tuple[str, ...]
+    error_code: str | None
+    manifest_fingerprint: str
+
+
+@dataclass(frozen=True)
+class RenderSemanticParityDecision:
+    status: Literal["match", "mismatch"]
+    mismatch_fields: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -125,6 +157,95 @@ def _require_non_negative_int(value: int, field_name: str) -> int:
     if value < 0:
         raise ValueError(f"{field_name} must be >= 0")
     return value
+
+
+def _normalize_render_delivery_mode(delivery_mode: str | None) -> RenderDeliveryMode:
+    normalized = "preview"
+    if delivery_mode is not None:
+        normalized = _require_non_empty(delivery_mode, "delivery_mode").lower()
+    if normalized not in {"preview", "export"}:
+        raise ValueError("delivery_mode must be one of ['preview', 'export']")
+    return normalized  # type: ignore[return-value]
+
+
+def resolve_render_execution_profile(
+    delivery_mode: str | None = None,
+) -> RenderExecutionProfile:
+    normalized_mode = _normalize_render_delivery_mode(delivery_mode)
+    if normalized_mode == "export":
+        return RenderExecutionProfile(
+            delivery_mode="export",
+            quality_mode="high",
+            artifact_type="stage4-render",
+            optimization_goal="quality_first",
+            allow_budget_pressure_degrade=False,
+        )
+    return RenderExecutionProfile(
+        delivery_mode="preview",
+        quality_mode="balanced",
+        artifact_type="stage4-preview",
+        optimization_goal="latency_first",
+        allow_budget_pressure_degrade=True,
+    )
+
+
+def build_render_semantic_contract(
+    *,
+    mapping_digest: str,
+    fallback_decision: str,
+    warning_codes: tuple[str, ...] | list[str],
+    error_code: str | None,
+    manifest_fingerprint: str,
+) -> RenderSemanticContract:
+    if not isinstance(warning_codes, (list, tuple)):
+        raise ValueError("warning_codes must be a list or tuple")
+    normalized_warning_codes = tuple(
+        sorted(
+            {
+                _require_non_empty(code, f"warning_codes[{index}]")
+                for index, code in enumerate(warning_codes)
+            }
+        )
+    )
+    return RenderSemanticContract(
+        mapping_digest=_require_non_empty(mapping_digest, "mapping_digest"),
+        fallback_decision=_require_non_empty(fallback_decision, "fallback_decision"),
+        warning_codes=normalized_warning_codes,
+        error_code=(
+            None if error_code is None else _require_non_empty(error_code, "error_code")
+        ),
+        manifest_fingerprint=_require_non_empty(
+            manifest_fingerprint,
+            "manifest_fingerprint",
+        ),
+    )
+
+
+def compare_render_semantic_contracts(
+    preview_contract: RenderSemanticContract,
+    export_contract: RenderSemanticContract,
+) -> RenderSemanticParityDecision:
+    mismatch_fields = tuple(
+        field_name
+        for field_name in SEMANTIC_DIFF_FIELDS
+        if getattr(preview_contract, field_name) != getattr(export_contract, field_name)
+    )
+    return RenderSemanticParityDecision(
+        status="match" if not mismatch_fields else "mismatch",
+        mismatch_fields=mismatch_fields,
+    )
+
+
+def assert_render_semantic_parity(
+    preview_contract: RenderSemanticContract,
+    export_contract: RenderSemanticContract,
+) -> None:
+    parity = compare_render_semantic_contracts(preview_contract, export_contract)
+    if parity.status != "match":
+        raise ValueError(
+            "Preview/export semantic parity violated: "
+            + ", ".join(parity.mismatch_fields)
+        )
 
 
 def _require_positive_int(value: int, field_name: str) -> int:

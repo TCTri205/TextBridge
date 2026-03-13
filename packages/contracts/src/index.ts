@@ -227,11 +227,48 @@ export interface JobEnvelope {
   stage: "parse" | "render";
 }
 
+export const renderDeliveryModes = ["preview", "export"] as const;
+export type RenderDeliveryMode = (typeof renderDeliveryModes)[number];
+
+export interface RenderExecutionProfile {
+  delivery_mode: RenderDeliveryMode;
+  quality_mode: "balanced" | "high";
+  artifact_type: "stage4-preview" | "stage4-render";
+  optimization_goal: "latency_first" | "quality_first";
+  allow_budget_pressure_degrade: boolean;
+}
+
+export interface RenderSemanticContract {
+  mapping_digest: string;
+  fallback_decision: string;
+  warning_codes: readonly string[];
+  error_code: string | null;
+  manifest_fingerprint: string;
+}
+
+export interface RenderSemanticParityDecision {
+  status: "match" | "mismatch";
+  mismatch_fields: readonly (
+    | "mapping_digest"
+    | "fallback_decision"
+    | "warning_codes"
+    | "error_code"
+    | "manifest_fingerprint"
+  )[];
+}
+
 export const renderJobStatuses = ["PENDING", "RUNNING", "COMPLETED", "FAILED"] as const;
 export type RenderJobStatus = (typeof renderJobStatuses)[number];
 export const activeRenderJobStatuses = ["PENDING", "RUNNING"] as const;
 export type ActiveRenderJobStatus = (typeof activeRenderJobStatuses)[number];
 export const domainProfiles = ["UI", "MANGA"] as const;
+const RENDER_SEMANTIC_DIFF_FIELDS = [
+  "mapping_digest",
+  "fallback_decision",
+  "warning_codes",
+  "error_code",
+  "manifest_fingerprint",
+] as const;
 export type DomainProfile = (typeof domainProfiles)[number];
 
 export const stage2LayoutDomains = ["UI", "MANGA"] as const;
@@ -385,12 +422,130 @@ export class DeterministicManifestContractError extends Error {
   }
 }
 
+export class RenderModeContractError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RenderModeContractError";
+  }
+}
+
 export function createHealthSnapshot(service: RuntimeService, profile: string): HealthSnapshot {
   return {
     service,
     profile,
     status: "ok",
   };
+}
+
+function normalizeRenderModeRequiredString(value: string, fieldName: string): string {
+  if (typeof value !== "string") {
+    throw new RenderModeContractError(`${fieldName} must be a string`);
+  }
+
+  const normalized = value.trim();
+  if (!normalized) {
+    throw new RenderModeContractError(`${fieldName} must be non-empty`);
+  }
+
+  return normalized;
+}
+
+function normalizeRenderDeliveryMode(deliveryMode: string | undefined): RenderDeliveryMode {
+  const normalized = (deliveryMode == null
+    ? "preview"
+    : normalizeRenderModeRequiredString(deliveryMode, "delivery_mode").toLowerCase()) as RenderDeliveryMode;
+  if (!renderDeliveryModes.includes(normalized)) {
+    throw new RenderModeContractError(
+      `delivery_mode must be one of ${renderDeliveryModes.join(", ")}`,
+    );
+  }
+  return normalized;
+}
+
+export function resolveRenderExecutionProfile(
+  deliveryMode?: RenderDeliveryMode,
+): RenderExecutionProfile {
+  const normalizedMode = normalizeRenderDeliveryMode(deliveryMode);
+  if (normalizedMode === "export") {
+    return {
+      delivery_mode: "export",
+      quality_mode: "high",
+      artifact_type: "stage4-render",
+      optimization_goal: "quality_first",
+      allow_budget_pressure_degrade: false,
+    };
+  }
+
+  return {
+    delivery_mode: "preview",
+    quality_mode: "balanced",
+    artifact_type: "stage4-preview",
+    optimization_goal: "latency_first",
+    allow_budget_pressure_degrade: true,
+  };
+}
+
+export function buildRenderSemanticContract(input: {
+  mapping_digest: string;
+  fallback_decision: string;
+  warning_codes: readonly string[];
+  error_code: string | null;
+  manifest_fingerprint: string;
+}): RenderSemanticContract {
+  if (!Array.isArray(input.warning_codes)) {
+    throw new RenderModeContractError("warning_codes must be an array");
+  }
+
+  const warningCodes = Array.from(
+    new Set(
+      input.warning_codes.map((code, index) =>
+        normalizeRenderModeRequiredString(code, `warning_codes[${index}]`),
+      ),
+    ),
+  ).sort();
+
+  return {
+    mapping_digest: normalizeRenderModeRequiredString(input.mapping_digest, "mapping_digest"),
+    fallback_decision: normalizeRenderModeRequiredString(
+      input.fallback_decision,
+      "fallback_decision",
+    ),
+    warning_codes: warningCodes,
+    error_code:
+      input.error_code == null
+        ? null
+        : normalizeRenderModeRequiredString(input.error_code, "error_code"),
+    manifest_fingerprint: normalizeRenderModeRequiredString(
+      input.manifest_fingerprint,
+      "manifest_fingerprint",
+    ),
+  };
+}
+
+export function compareRenderSemanticContracts(
+  previewContract: RenderSemanticContract,
+  exportContract: RenderSemanticContract,
+): RenderSemanticParityDecision {
+  const mismatchFields = RENDER_SEMANTIC_DIFF_FIELDS.filter(
+    (fieldName) =>
+      JSON.stringify(previewContract[fieldName]) !== JSON.stringify(exportContract[fieldName]),
+  );
+  return {
+    status: mismatchFields.length === 0 ? "match" : "mismatch",
+    mismatch_fields: mismatchFields,
+  };
+}
+
+export function assertRenderSemanticParity(
+  previewContract: RenderSemanticContract,
+  exportContract: RenderSemanticContract,
+): void {
+  const parity = compareRenderSemanticContracts(previewContract, exportContract);
+  if (parity.status !== "match") {
+    throw new RenderModeContractError(
+      `Preview/export semantic parity violated: ${parity.mismatch_fields.join(", ")}`,
+    );
+  }
 }
 
 function normalizeCompatibilityRequiredString(value: string, fieldName: string): string {
